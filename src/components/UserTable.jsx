@@ -1,0 +1,226 @@
+import {
+  Avatar,
+  Chip,
+  IconButton,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import BorderColorRoundedIcon from "@mui/icons-material/BorderColorRounded";
+import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
+
+function UserTable({ users, onEdit, onDelete, type = "teacher" }) {
+  const getInitials = (user) => {
+    const fullName =
+      user.name ||
+      `${user.firstName || ""} ${user.lastName || ""}`.trim();
+
+    if (!fullName) return "U";
+
+    const parts = fullName.trim().split(" ");
+    if (parts.length === 1) return parts[0][0].toUpperCase();
+
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  };
+
+  const getDisplayName = (user) => {
+    return (
+      user.name ||
+      `${user.firstName || ""} ${user.lastName || ""}`.trim() ||
+      "-"
+    );
+  };
+
+  const getStatusColor = (status) => {
+    const value = (status || "").toLowerCase();
+
+    if (value === "active") {
+      return {
+        backgroundColor: "#22c55e",
+        color: "#fff",
+      };
+    }
+
+    if (value === "pending") {
+      return {
+        backgroundColor: "#f59e0b",
+        color: "#fff",
+      };
+    }
+
+    if (value === "inactive") {
+      return {
+        backgroundColor: "#9ca3af",
+        color: "#fff",
+      };
+    }
+
+    return {
+      backgroundColor: "#22c55e",
+      color: "#fff",
+    };
+  };
+
+  return (
+    <TableContainer
+      component={Paper}
+      elevation={0}
+      sx={{
+        borderRadius: 3,
+        overflow: "hidden",
+        border: "2px solid #1d8cf8",
+      }}
+    >
+      <Table>
+        <TableHead>
+          <TableRow sx={{ backgroundColor: "#0a5d7d" }}>
+            <TableCell sx={headCellStyle}>ID</TableCell>
+            <TableCell sx={headCellStyle}>Photo</TableCell>
+            <TableCell sx={headCellStyle}>Name</TableCell>
+            {type === "teacher" ? (
+              <TableCell sx={headCellStyle}>Subject</TableCell>
+            ) : (
+              <TableCell sx={headCellStyle}>Role</TableCell>
+            )}
+            <TableCell sx={headCellStyle}>Email</TableCell>
+            <TableCell sx={headCellStyle}>Status</TableCell>
+            <TableCell sx={headCellStyle}>Actions</TableCell>
+          </TableRow>
+        </TableHead>
+
+        <TableBody>
+          {users.length > 0 ? (
+            users.map((user, index) => (
+              <TableRow
+                key={user.id}
+                hover
+                sx={{
+                  "&:nth-of-type(even)": {
+                    backgroundColor: "#fbfdff",
+                  },
+                }}
+              >
+                <TableCell sx={bodyCellStyle}>{index + 1}</TableCell>
+
+                <TableCell sx={bodyCellStyle}>
+                  {user.photoUrl ? (
+                    <Avatar
+                      src={user.photoUrl}
+                      alt={getDisplayName(user)}
+                      sx={{ width: 38, height: 38 }}
+                    />
+                  ) : (
+                    <Avatar
+                      sx={{
+                        width: 38,
+                        height: 38,
+                        fontSize: 14,
+                        fontWeight: 700,
+                        backgroundColor: "#dbeafe",
+                        color: "#1d4ed8",
+                      }}
+                    >
+                      {getInitials(user)}
+                    </Avatar>
+                  )}
+                </TableCell>
+
+                <TableCell sx={bodyCellStyle}>
+                  <Typography sx={{ fontWeight: 700, color: "#111827", fontSize: 13 }}>
+                    {getDisplayName(user)}
+                  </Typography>
+                </TableCell>
+
+                {type === "teacher" ? (
+                  <TableCell sx={bodyCellStyle}>
+                    <Typography sx={{ fontSize: 13 }}>{user.subject || "-"}</Typography>
+                  </TableCell>
+                ) : (
+                  <TableCell sx={bodyCellStyle}>
+                    <Typography sx={{ fontSize: 13 }}>{user.role || "-"}</Typography>
+                  </TableCell>
+                )}
+
+                <TableCell sx={bodyCellStyle}>
+                  <Typography sx={{ fontSize: 13 }}>{user.email || "-"}</Typography>
+                </TableCell>
+
+                <TableCell sx={bodyCellStyle}>
+                  <Chip
+                    label={user.status || "Active"}
+                    size="small"
+                    sx={{
+                      ...getStatusColor(user.status),
+                      fontWeight: 700,
+                      minWidth: 72,
+                    }}
+                  />
+                </TableCell>
+
+                <TableCell sx={bodyCellStyle}>
+                  <Stack direction="row" spacing={1}>
+                    <Tooltip title="Edit">
+                      <IconButton
+                        size="small"
+                        onClick={() => onEdit(user)}
+                        sx={{
+                          backgroundColor: "#0a5d7d",
+                          color: "#fff",
+                          "&:hover": { backgroundColor: "#084a63" },
+                        }}
+                      >
+                        <BorderColorRoundedIcon sx={{ fontSize: 16 }} />
+                      </IconButton>
+                    </Tooltip>
+
+                    <Tooltip title="Delete">
+                      <IconButton
+                        size="small"
+                        onClick={() => onDelete(user)}
+                        sx={{
+                          backgroundColor: "#ef4444",
+                          color: "#fff",
+                          "&:hover": { backgroundColor: "#dc2626" },
+                        }}
+                      >
+                        <DeleteRoundedIcon sx={{ fontSize: 16 }} />
+                      </IconButton>
+                    </Tooltip>
+                  </Stack>
+                </TableCell>
+              </TableRow>
+            ))
+          ) : (
+            <TableRow>
+              <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                No users found
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
+
+const headCellStyle = {
+  color: "#ffffff",
+  fontWeight: 800,
+  fontSize: 13,
+  borderBottom: "none",
+};
+
+const bodyCellStyle = {
+  fontSize: 13,
+  color: "#374151",
+  borderBottom: "1px solid #eef2f7",
+};
+
+export default UserTable;
