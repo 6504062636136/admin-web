@@ -11,11 +11,11 @@ import {
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
-import { uploadFileToStorage } from "../firebase/storage";
 
 function AddTeacherPage() {
   const navigate = useNavigate();
 
+  // --- เก็บ State เดิมของคุณไว้ครบทุก Field ---
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -57,67 +57,48 @@ function AddTeacherPage() {
   const handleFileChange = (e) => {
     const { name, files: selectedFiles } = e.target;
     const file = selectedFiles?.[0] || null;
-
-    setFiles((prev) => ({
-      ...prev,
-      [name]: file,
-    }));
+    setFiles((prev) => ({ ...prev, [name]: file }));
   };
 
   const handleCancel = () => {
     navigate("/teachers");
   };
 
+  // --- แก้ไขเฉพาะส่วนการส่งข้อมูล (จาก Firebase เป็น Local Upload) ---
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     try {
       setLoading(true);
 
-      let photoUrl = "";
-      let degreeCertificateUrl = "";
-      let teachingLicenseUrl = "";
-      let transcriptUrl = "";
+      // สร้าง FormData เพื่อส่งไฟล์และข้อมูลตัวอักษรไปที่ VPS พร้อมกัน
+      const data = new FormData();
 
-      if (files.photoFile) {
-        photoUrl = await uploadFileToStorage(files.photoFile, "teachers/photos");
-      }
+      // 1. ใส่ข้อมูลตัวอักษรทั้งหมดจาก formData (ชื่อตัวแปรเดิมเป๊ะ)
+      Object.keys(formData).forEach((key) => {
+        data.append(key, formData[key]);
+      });
 
-      if (files.degreeCertificateFile) {
-        degreeCertificateUrl = await uploadFileToStorage(
-          files.degreeCertificateFile,
-          "teachers/documents/degree-certificates"
-        );
-      }
+      // เพิ่ม Field 'name' รวมชื่อ-สกุล ตามที่ Backend คุณต้องการ (ถ้ามี)
+      data.append("name", `${formData.firstName} ${formData.lastName}`.trim());
 
-      if (files.teachingLicenseFile) {
-        teachingLicenseUrl = await uploadFileToStorage(
-          files.teachingLicenseFile,
-          "teachers/documents/teaching-licenses"
-        );
-      }
+      // 2. ใส่ไฟล์จริง (เปลี่ยนจากการ Upload ไป Firebase มาใส่ใน FormData แทน)
+      if (files.photoFile) data.append("photo", files.photoFile);
+      if (files.degreeCertificateFile) data.append("degreeCertificate", files.degreeCertificateFile);
+      if (files.teachingLicenseFile) data.append("teachingLicense", files.teachingLicenseFile);
+      if (files.transcriptFile) data.append("transcript", files.transcriptFile);
 
-      if (files.transcriptFile) {
-        transcriptUrl = await uploadFileToStorage(
-          files.transcriptFile,
-          "teachers/documents/transcripts"
-        );
-      }
-
-      await api.post("/admin/users", {
-        ...formData,
-        name: `${formData.firstName} ${formData.lastName}`.trim(),
-        role: "teacher",
-        photoUrl,
-        degreeCertificateUrl,
-        teachingLicenseUrl,
-        transcriptUrl,
+      // 3. ยิงไปที่ API หลังบ้านตัวเดียว (ไม่ต้องใช้ uploadFileToStorage ของ Firebase แล้ว)
+      await api.post("/admin/users", data, {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
       });
 
       navigate("/teachers");
     } catch (error) {
       console.error("Create teacher error:", error);
-      alert("สร้างข้อมูลครูไม่สำเร็จ");
+      alert("สร้างข้อมูลครูไม่สำเร็จ: " + (error.response?.data?.error || error.message));
     } finally {
       setLoading(false);
     }
@@ -134,125 +115,49 @@ function AddTeacherPage() {
       </Typography>
 
       <Box component="form" onSubmit={handleSubmit}>
-        <Paper
-          elevation={0}
-          sx={{
-            borderRadius: "22px",
-            overflow: "hidden",
-            border: "1px solid #e5e7eb",
-            mb: 3,
-          }}
-        >
-          <Box
-            sx={{
-              backgroundColor: "#0a5d7d",
-              color: "#fff",
-              px: 3,
-              py: 1.8,
-            }}
-          >
-            <Typography sx={{ fontSize: 28, fontWeight: 800 }}>
-              Personal Details
-            </Typography>
+        <Paper elevation={0} sx={{ borderRadius: "22px", overflow: "hidden", border: "1px solid #e5e7eb", mb: 3 }}>
+          <Box sx={{ backgroundColor: "#0a5d7d", color: "#fff", px: 3, py: 1.8 }}>
+            <Typography sx={{ fontSize: 28, fontWeight: 800 }}>Personal Details</Typography>
           </Box>
 
           <Box sx={{ p: 3 }}>
             <Grid container spacing={3}>
               <Grid item xs={12} md={6}>
                 <FieldLabel text="First Name *" />
-                <TextField
-                  name="firstName"
-                  value={formData.firstName}
-                  onChange={handleChange}
-                  fullWidth
-                  required
-                />
-
-                <FieldLabel text="Email Name *" />
-                <TextField
-                  name="email"
-                  type="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  fullWidth
-                  required
-                />
-
+                <TextField name="firstName" value={formData.firstName} onChange={handleChange} fullWidth required />
+                
+                <FieldLabel text="Email *" />
+                <TextField name="email" type="email" value={formData.email} onChange={handleChange} fullWidth required />
+                
                 <FieldLabel text="Password *" />
-                <TextField
-                  name="password"
-                  type="password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  fullWidth
-                  required
-                />
-
+                <TextField name="password" type="password" value={formData.password} onChange={handleChange} fullWidth required />
+                
                 <FieldLabel text="Address *" />
-                <TextField
-                  name="address"
-                  value={formData.address}
-                  onChange={handleChange}
-                  fullWidth
-                  multiline
-                  minRows={2}
-                  required
-                />
+                <TextField name="address" value={formData.address} onChange={handleChange} fullWidth multiline minRows={2} required />
               </Grid>
 
               <Grid item xs={12} md={6}>
                 <FieldLabel text="Last Name *" />
-                <TextField
-                  name="lastName"
-                  value={formData.lastName}
-                  onChange={handleChange}
-                  fullWidth
-                  required
-                />
-
+                <TextField name="lastName" value={formData.lastName} onChange={handleChange} fullWidth required />
+                
                 <FieldLabel text="Phone *" />
-                <TextField
-                  name="phone"
-                  value={formData.phone}
-                  onChange={handleChange}
-                  fullWidth
-                  required
-                />
-
+                <TextField name="phone" value={formData.phone} onChange={handleChange} fullWidth required />
+                
                 <FieldLabel text="Photo * (PNG, JPG, JPEG)" />
                 <Button variant="outlined" component="label" fullWidth sx={{ height: 56 }}>
                   {files.photoFile ? files.photoFile.name : "Upload Image"}
-                  <input
-                    type="file"
-                    hidden
-                    name="photoFile"
-                    accept=".png,.jpg,.jpeg,image/png,image/jpeg"
-                    onChange={handleFileChange}
-                  />
+                  <input type="file" hidden name="photoFile" accept=".png,.jpg,.jpeg" onChange={handleFileChange} />
                 </Button>
               </Grid>
 
               <Grid item xs={12} md={6}>
                 <FieldLabel text="Date of Birth *" />
-                <TextField
-                  name="dateOfBirth"
-                  value={formData.dateOfBirth}
-                  onChange={handleChange}
-                  fullWidth
-                  placeholder="12 March 1985"
-                  required
-                />
+                <TextField name="dateOfBirth" value={formData.dateOfBirth} onChange={handleChange} fullWidth placeholder="12 March 1985" required />
               </Grid>
 
               <Grid item xs={12} md={6}>
                 <FieldLabel text="Place of Birth *" />
-                <TextField
-                  name="placeOfBirth"
-                  value={formData.placeOfBirth}
-                  onChange={handleChange}
-                  fullWidth
-                  required
-                />
+                <TextField name="placeOfBirth" value={formData.placeOfBirth} onChange={handleChange} fullWidth required />
               </Grid>
             </Grid>
           </Box>
@@ -260,84 +165,31 @@ function AddTeacherPage() {
 
         <Grid container spacing={3}>
           <Grid item xs={12} md={6}>
-            <Paper
-              elevation={0}
-              sx={{
-                borderRadius: "22px",
-                overflow: "hidden",
-                border: "1px solid #e5e7eb",
-                height: "100%",
-              }}
-            >
-              <Box
-                sx={{
-                  backgroundColor: "#0a5d7d",
-                  color: "#fff",
-                  px: 3,
-                  py: 1.8,
-                }}
-              >
-                <Typography sx={{ fontSize: 28, fontWeight: 800 }}>
-                  Education
-                </Typography>
+            <Paper elevation={0} sx={{ borderRadius: "22px", overflow: "hidden", border: "1px solid #e5e7eb", height: "100%" }}>
+              <Box sx={{ backgroundColor: "#0a5d7d", color: "#fff", px: 3, py: 1.8 }}>
+                <Typography sx={{ fontSize: 28, fontWeight: 800 }}>Education</Typography>
               </Box>
-
               <Box sx={{ p: 3 }}>
                 <Grid container spacing={3}>
                   <Grid item xs={12} md={6}>
                     <FieldLabel text="University *" />
-                    <TextField
-                      name="university"
-                      value={formData.university}
-                      onChange={handleChange}
-                      fullWidth
-                      required
-                    />
+                    <TextField name="university" value={formData.university} onChange={handleChange} fullWidth required />
                   </Grid>
-
                   <Grid item xs={12} md={6}>
                     <FieldLabel text="Degree *" />
-                    <TextField
-                      name="degree"
-                      value={formData.degree}
-                      onChange={handleChange}
-                      fullWidth
-                      required
-                    />
+                    <TextField name="degree" value={formData.degree} onChange={handleChange} fullWidth required />
                   </Grid>
-
                   <Grid item xs={12} md={6}>
                     <FieldLabel text="Start & End Date *" />
-                    <TextField
-                      name="startEndDate"
-                      value={formData.startEndDate}
-                      onChange={handleChange}
-                      fullWidth
-                      placeholder="2007 - 2012"
-                      required
-                    />
+                    <TextField name="startEndDate" value={formData.startEndDate} onChange={handleChange} fullWidth placeholder="2007 - 2012" required />
                   </Grid>
-
                   <Grid item xs={12} md={6}>
                     <FieldLabel text="City *" />
-                    <TextField
-                      name="city"
-                      value={formData.city}
-                      onChange={handleChange}
-                      fullWidth
-                      required
-                    />
+                    <TextField name="city" value={formData.city} onChange={handleChange} fullWidth required />
                   </Grid>
-
                   <Grid item xs={12}>
                     <FieldLabel text="Subject *" />
-                    <TextField
-                      name="subject"
-                      value={formData.subject}
-                      onChange={handleChange}
-                      fullWidth
-                      required
-                    />
+                    <TextField name="subject" value={formData.subject} onChange={handleChange} fullWidth required />
                   </Grid>
                 </Grid>
               </Box>
@@ -345,87 +197,36 @@ function AddTeacherPage() {
           </Grid>
 
           <Grid item xs={12} md={6}>
-            <Paper
-              elevation={0}
-              sx={{
-                borderRadius: "22px",
-                overflow: "hidden",
-                border: "1px solid #e5e7eb",
-                height: "100%",
-              }}
-            >
-              <Box
-                sx={{
-                  backgroundColor: "#0a5d7d",
-                  color: "#fff",
-                  px: 3,
-                  py: 1.8,
-                }}
-              >
-                <Typography sx={{ fontSize: 28, fontWeight: 800 }}>
-                  Documents
-                </Typography>
+            <Paper elevation={0} sx={{ borderRadius: "22px", overflow: "hidden", border: "1px solid #e5e7eb", height: "100%" }}>
+              <Box sx={{ backgroundColor: "#0a5d7d", color: "#fff", px: 3, py: 1.8 }}>
+                <Typography sx={{ fontSize: 28, fontWeight: 800 }}>Documents</Typography>
               </Box>
-
               <Box sx={{ p: 3 }}>
                 <Grid container spacing={3}>
                   <Grid item xs={12}>
                     <FieldLabel text="Upload Degree Certificate (PDF)" />
                     <Button variant="outlined" component="label" fullWidth sx={{ height: 56 }}>
-                      {files.degreeCertificateFile
-                        ? files.degreeCertificateFile.name
-                        : "Upload file (PDF)"}
-                      <input
-                        type="file"
-                        hidden
-                        name="degreeCertificateFile"
-                        accept=".pdf,application/pdf"
-                        onChange={handleFileChange}
-                      />
+                      {files.degreeCertificateFile ? files.degreeCertificateFile.name : "Upload file (PDF)"}
+                      <input type="file" hidden name="degreeCertificateFile" accept=".pdf" onChange={handleFileChange} />
                     </Button>
                   </Grid>
-
                   <Grid item xs={12}>
                     <FieldLabel text="Upload Teaching License (PDF)" />
                     <Button variant="outlined" component="label" fullWidth sx={{ height: 56 }}>
-                      {files.teachingLicenseFile
-                        ? files.teachingLicenseFile.name
-                        : "Upload file (PDF)"}
-                      <input
-                        type="file"
-                        hidden
-                        name="teachingLicenseFile"
-                        accept=".pdf,application/pdf"
-                        onChange={handleFileChange}
-                      />
+                      {files.teachingLicenseFile ? files.teachingLicenseFile.name : "Upload file (PDF)"}
+                      <input type="file" hidden name="teachingLicenseFile" accept=".pdf" onChange={handleFileChange} />
                     </Button>
                   </Grid>
-
                   <Grid item xs={12}>
                     <FieldLabel text="Upload Transcript (PDF)" />
                     <Button variant="outlined" component="label" fullWidth sx={{ height: 56 }}>
-                      {files.transcriptFile
-                        ? files.transcriptFile.name
-                        : "Upload file (PDF)"}
-                      <input
-                        type="file"
-                        hidden
-                        name="transcriptFile"
-                        accept=".pdf,application/pdf"
-                        onChange={handleFileChange}
-                      />
+                      {files.transcriptFile ? files.transcriptFile.name : "Upload file (PDF)"}
+                      <input type="file" hidden name="transcriptFile" accept=".pdf" onChange={handleFileChange} />
                     </Button>
                   </Grid>
-
                   <Grid item xs={12}>
                     <FieldLabel text="Status" />
-                    <TextField
-                      select
-                      name="status"
-                      value={formData.status}
-                      onChange={handleChange}
-                      fullWidth
-                    >
+                    <TextField select name="status" value={formData.status} onChange={handleChange} fullWidth>
                       <MenuItem value="Active">Active</MenuItem>
                       <MenuItem value="Pending">Pending</MenuItem>
                       <MenuItem value="Inactive">Inactive</MenuItem>
@@ -437,53 +238,9 @@ function AddTeacherPage() {
           </Grid>
         </Grid>
 
-        <Stack
-          direction="row"
-          spacing={2}
-          justifyContent="flex-end"
-          sx={{ mt: 4 }}
-        >
-          <Button
-            type="button"
-            onClick={handleCancel}
-            sx={{
-              minWidth: 140,
-              height: 52,
-              borderRadius: "999px",
-              backgroundColor: "#d1d5db",
-              color: "#111827",
-              textTransform: "none",
-              fontSize: 26,
-              fontWeight: 800,
-              "&:hover": {
-                backgroundColor: "#c4c9d1",
-              },
-            }}
-          >
-            Cancle
-          </Button>
-
-          <Button
-            type="submit"
-            disabled={loading}
-            sx={{
-              minWidth: 220,
-              height: 52,
-              borderRadius: "999px",
-              backgroundColor: "#0a5d7d",
-              color: "#fff",
-              textTransform: "none",
-              fontSize: 18,
-              fontWeight: 800,
-              "&:hover": {
-                backgroundColor: "#084a63",
-              },
-              "&.Mui-disabled": {
-                backgroundColor: "#94a3b8",
-                color: "#fff",
-              },
-            }}
-          >
+        <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 4 }}>
+          <Button type="button" onClick={handleCancel} sx={cancelBtnStyle}>Cancle</Button>
+          <Button type="submit" disabled={loading} sx={submitBtnStyle}>
             {loading ? "Uploading..." : "Create Account"}
           </Button>
         </Stack>
@@ -492,20 +249,12 @@ function AddTeacherPage() {
   );
 }
 
+// --- Helper Components & Styles ---
 function FieldLabel({ text }) {
-  return (
-    <Typography
-      sx={{
-        fontSize: 14,
-        fontWeight: 700,
-        color: "#111827",
-        mb: 1,
-        mt: 1.5,
-      }}
-    >
-      {text}
-    </Typography>
-  );
+  return <Typography sx={{ fontSize: 14, fontWeight: 700, color: "#111827", mb: 1, mt: 1.5 }}>{text}</Typography>;
 }
+
+const cancelBtnStyle = { minWidth: 140, height: 52, borderRadius: "999px", backgroundColor: "#d1d5db", color: "#111827", textTransform: "none", fontSize: 20, fontWeight: 800, "&:hover": { backgroundColor: "#c4c9d1" } };
+const submitBtnStyle = { minWidth: 220, height: 52, borderRadius: "999px", backgroundColor: "#0a5d7d", color: "#fff", textTransform: "none", fontSize: 18, fontWeight: 800, "&:hover": { backgroundColor: "#084a63" }, "&.Mui-disabled": { backgroundColor: "#94a3b8", color: "#fff" } };
 
 export default AddTeacherPage;

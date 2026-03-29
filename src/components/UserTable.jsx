@@ -17,6 +17,8 @@ import BorderColorRoundedIcon from "@mui/icons-material/BorderColorRounded";
 import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 
 function UserTable({ users, onEdit, onDelete, type = "teacher" }) {
+  const fileBaseUrl = "http://localhost:4000";
+
   const getInitials = (user) => {
     const fullName =
       user.name ||
@@ -36,6 +38,16 @@ function UserTable({ users, onEdit, onDelete, type = "teacher" }) {
       `${user.firstName || ""} ${user.lastName || ""}`.trim() ||
       "-"
     );
+  };
+
+  const getPhotoSrc = (photoUrl) => {
+    if (!photoUrl) return "";
+
+    if (photoUrl.startsWith("http://") || photoUrl.startsWith("https://")) {
+      return photoUrl;
+    }
+
+    return `${fileBaseUrl}${photoUrl}`;
   };
 
   const getStatusColor = (status) => {
@@ -112,7 +124,7 @@ function UserTable({ users, onEdit, onDelete, type = "teacher" }) {
                 <TableCell sx={bodyCellStyle}>
                   {user.photoUrl ? (
                     <Avatar
-                      src={user.photoUrl}
+                      src={getPhotoSrc(user.photoUrl)}
                       alt={getDisplayName(user)}
                       sx={{ width: 38, height: 38 }}
                     />
