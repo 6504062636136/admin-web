@@ -29,20 +29,22 @@ function TeacherListPage() {
   const [selectedUser, setSelectedUser] = useState(null);
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
 
-  const fetchTeachers = async () => {
-    try {
-      const res = await api.get("/admin/users", {
-        params: {
-          role: "teacher",
-          search,
-        },
-      });
-      setUsers(res.data);
-    } catch (error) {
-      console.error("Fetch teachers error:", error);
-    }
-  };
+ const fetchTeachers = async () => {
+  try {
+    const res = await api.get("/admin/users", {
+      params: {
+        role: "teacher",
+        search,
+      },
+    });
 
+    console.log("teacher list =", res.data);
+    setUsers(Array.isArray(res.data) ? res.data : []);
+  } catch (error) {
+    console.error("Fetch teachers error:", error);
+    setUsers([]);
+  }
+};
   const fetchStats = async () => {
     try {
       const res = await api.get("/admin/users/stats", {
@@ -76,7 +78,7 @@ function TeacherListPage() {
 
   const handleDelete = async () => {
     try {
-      await api.delete(`/admin/users/${selectedUser.id}`);
+      await api.delete(`/admin/users/${selectedUser.id || selectedUser._id}`);
       handleCloseDelete();
       fetchTeachers();
       fetchStats();
@@ -86,7 +88,7 @@ function TeacherListPage() {
   };
 
   const handleEdit = (user) => {
-    navigate(`/teachers/edit/${user.id}`);
+    navigate(`/teachers/edit/${user.id || user._id}`);
   };
 
   const handleAdd = () => {

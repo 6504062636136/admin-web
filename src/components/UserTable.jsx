@@ -16,13 +16,14 @@ import {
 import BorderColorRoundedIcon from "@mui/icons-material/BorderColorRounded";
 import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 
-function UserTable({ users, onEdit, onDelete, type = "teacher" }) {
-  const fileBaseUrl = "http://localhost:4000";
+// ใช้ base URL เดียวกับหน้า EditTeacherPage
+const FILE_BASE_URL =
+  import.meta.env.VITE_FILE_BASE_URL || "http://localhost:4000";
 
+function UserTable({ users, onEdit, onDelete, type = "teacher" }) {
   const getInitials = (user) => {
     const fullName =
-      user.name ||
-      `${user.firstName || ""} ${user.lastName || ""}`.trim();
+      user.name || `${user.firstName || ""} ${user.lastName || ""}`.trim();
 
     if (!fullName) return "U";
 
@@ -34,50 +35,39 @@ function UserTable({ users, onEdit, onDelete, type = "teacher" }) {
 
   const getDisplayName = (user) => {
     return (
-      user.name ||
-      `${user.firstName || ""} ${user.lastName || ""}`.trim() ||
-      "-"
+      user.name || `${user.firstName || ""} ${user.lastName || ""}`.trim() || "-"
     );
-  };
-
-  const getPhotoSrc = (photoUrl) => {
-    if (!photoUrl) return "";
-
-    if (photoUrl.startsWith("http://") || photoUrl.startsWith("https://")) {
-      return photoUrl;
-    }
-
-    return `${fileBaseUrl}${photoUrl}`;
   };
 
   const getStatusColor = (status) => {
     const value = (status || "").toLowerCase();
 
     if (value === "active") {
-      return {
-        backgroundColor: "#22c55e",
-        color: "#fff",
-      };
+      return { backgroundColor: "#22c55e", color: "#fff" };
     }
 
     if (value === "pending") {
-      return {
-        backgroundColor: "#f59e0b",
-        color: "#fff",
-      };
+      return { backgroundColor: "#f59e0b", color: "#fff" };
     }
 
     if (value === "inactive") {
-      return {
-        backgroundColor: "#9ca3af",
-        color: "#fff",
-      };
+      return { backgroundColor: "#9ca3af", color: "#fff" };
     }
 
-    return {
-      backgroundColor: "#22c55e",
-      color: "#fff",
-    };
+    return { backgroundColor: "#22c55e", color: "#fff" };
+  };
+
+  const getPhotoSrc = (user) => {
+    if (!user.photoUrl) return "";
+
+    if (
+      user.photoUrl.startsWith("http://") ||
+      user.photoUrl.startsWith("https://")
+    ) {
+      return user.photoUrl;
+    }
+
+    return `${FILE_BASE_URL}${user.photoUrl}`;
   };
 
   return (
@@ -111,57 +101,62 @@ function UserTable({ users, onEdit, onDelete, type = "teacher" }) {
           {users.length > 0 ? (
             users.map((user, index) => (
               <TableRow
-                key={user.id}
+                key={user._id || user.id || index}
                 hover
                 sx={{
-                  "&:nth-of-type(even)": {
-                    backgroundColor: "#fbfdff",
-                  },
+                  "&:nth-of-type(even)": { backgroundColor: "#fbfdff" },
                 }}
               >
                 <TableCell sx={bodyCellStyle}>{index + 1}</TableCell>
 
                 <TableCell sx={bodyCellStyle}>
-                  {user.photoUrl ? (
-                    <Avatar
-                      src={getPhotoSrc(user.photoUrl)}
-                      alt={getDisplayName(user)}
-                      sx={{ width: 38, height: 38 }}
-                    />
-                  ) : (
-                    <Avatar
-                      sx={{
-                        width: 38,
-                        height: 38,
-                        fontSize: 14,
-                        fontWeight: 700,
-                        backgroundColor: "#dbeafe",
-                        color: "#1d4ed8",
-                      }}
-                    >
-                      {getInitials(user)}
-                    </Avatar>
-                  )}
+                  <Avatar
+                    src={getPhotoSrc(user)}
+                    alt={getDisplayName(user)}
+                    sx={{
+                      width: 38,
+                      height: 38,
+                      backgroundColor: "#dbeafe",
+                      color: "#1d4ed8",
+                      fontSize: 14,
+                      fontWeight: 700,
+                    }}
+                    imgProps={{
+                      onError: () => {
+                        console.log("Image load failed:", getPhotoSrc(user));
+                      },
+                    }}
+                  >
+                    {getInitials(user)}
+                  </Avatar>
                 </TableCell>
 
                 <TableCell sx={bodyCellStyle}>
-                  <Typography sx={{ fontWeight: 700, color: "#111827", fontSize: 13 }}>
+                  <Typography
+                    sx={{ fontWeight: 700, color: "#111827", fontSize: 13 }}
+                  >
                     {getDisplayName(user)}
                   </Typography>
                 </TableCell>
 
                 {type === "teacher" ? (
                   <TableCell sx={bodyCellStyle}>
-                    <Typography sx={{ fontSize: 13 }}>{user.subject || "-"}</Typography>
+                    <Typography sx={{ fontSize: 13 }}>
+                      {user.subject || "-"}
+                    </Typography>
                   </TableCell>
                 ) : (
                   <TableCell sx={bodyCellStyle}>
-                    <Typography sx={{ fontSize: 13 }}>{user.role || "-"}</Typography>
+                    <Typography sx={{ fontSize: 13 }}>
+                      {user.role || "-"}
+                    </Typography>
                   </TableCell>
                 )}
 
                 <TableCell sx={bodyCellStyle}>
-                  <Typography sx={{ fontSize: 13 }}>{user.email || "-"}</Typography>
+                  <Typography sx={{ fontSize: 13 }}>
+                    {user.email || "-"}
+                  </Typography>
                 </TableCell>
 
                 <TableCell sx={bodyCellStyle}>

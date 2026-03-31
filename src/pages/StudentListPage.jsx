@@ -76,7 +76,7 @@ function StudentListPage() {
 
   const handleDelete = async () => {
     try {
-      await api.delete(`/admin/users/${selectedUser.id}`);
+      await api.delete(`/admin/users/${selectedUser.id || selectedUser._id}`);
       handleCloseDelete();
       fetchStudents();
       fetchStats();
@@ -86,7 +86,7 @@ function StudentListPage() {
   };
 
   const handleEdit = (user) => {
-    navigate(`/students/edit/${user.id}`);
+    navigate(`/students/edit/${user.id || user._id}`);
   };
 
   const handleAdd = () => {
