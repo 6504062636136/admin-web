@@ -58,7 +58,7 @@ function AdminLayout({ children }) {
               mb: 4,
             }}
           >
-            LMS
+            InteractEDU
           </Typography>
 
           <Box sx={{ display: "flex", alignItems: "center", gap: 1.2, mb: 3 }}>
