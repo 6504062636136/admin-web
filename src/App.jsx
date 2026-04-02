@@ -1,7 +1,8 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import "./App.css";
 
 import AdminLayout from "./components/AdminLayout";
+import AdminProtectedRoute from "./components/AdminProtectedRoute";
 
 import Dashboard from "./pages/Dashboard";
 import AdminCourseListPage from "./pages/admin/AdminCourseListPage";
@@ -15,52 +16,232 @@ import StudentListPage from "./pages/StudentListPage";
 import AddStudentPage from "./pages/AddStudentPage";
 import EditStudentPage from "./pages/EditStudentPage";
 
+import AdminLoginPage from "./pages/AdminLoginPage";
+import AdminDashboardPage from "./pages/AdminDashboardPage";
+
 function PlaceholderPage({ title }) {
   return <h2>{title}</h2>;
 }
 
+function AdminLayoutWrapper({ children }) {
+  return <AdminLayout>{children}</AdminLayout>;
+}
+
 function App() {
+  const token = localStorage.getItem("adminToken");
+
   return (
     <BrowserRouter>
-      <AdminLayout>
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
+      <Routes>
+        {/* หน้าแรกเข้าเว็บ */}
+        <Route
+          path="/"
+          element={
+            token ? (
+              <Navigate to="/admin/dashboard" replace />
+            ) : (
+              <Navigate to="/admin/login" replace />
+            )
+          }
+        />
 
-          <Route path="/courses" element={<AdminCourseListPage />} />
-          <Route path="/courses/new" element={<AdminCourseFormPage />} />
-          <Route path="/courses/:id/edit" element={<AdminCourseFormPage />} />
-          <Route path="/courses/new" element={<AdminCourseFormPage />} />
-          <Route path="/courses/:id/edit" element={<AdminCourseFormPage />} />
-          <Route path="/teachers" element={<TeacherListPage />} />
-          <Route path="/teachers/add" element={<AddTeacherPage />} />
-          <Route path="/teachers/edit/:id" element={<EditTeacherPage />} />
+        {/* หน้า login */}
+        <Route
+          path="/admin/login"
+          element={
+            token ? <Navigate to="/admin/dashboard" replace /> : <AdminLoginPage />
+          }
+        />
 
-          <Route path="/students" element={<StudentListPage />} />
-          <Route path="/students/add" element={<AddStudentPage />} />
-          <Route path="/students/edit/:id" element={<EditStudentPage />} />
+        {/* กลุ่มหน้าที่ต้อง login ก่อน */}
+        <Route
+          path="/admin/dashboard"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <AdminDashboardPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
 
-          <Route
-            path="/assessments"
-            element={<PlaceholderPage title="Assessments" />}
-          />
-          <Route
-            path="/schedule"
-            element={<PlaceholderPage title="Class Schedule" />}
-          />
-          <Route
-            path="/reviews"
-            element={<PlaceholderPage title="Review & Feedback" />}
-          />
-          <Route
-            path="/reports"
-            element={<PlaceholderPage title="Reports & Analytics" />}
-          />
-          <Route
-            path="/settings"
-            element={<PlaceholderPage title="System Setting" />}
-          />
-        </Routes>
-      </AdminLayout>
+        <Route
+          path="/dashboard"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <Dashboard />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/courses"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <AdminCourseListPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/courses/new"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <AdminCourseFormPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/courses/:id/edit"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <AdminCourseFormPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/teachers"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <TeacherListPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/teachers/add"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <AddTeacherPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/teachers/edit/:id"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <EditTeacherPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/students"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <StudentListPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/students/add"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <AddStudentPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/students/edit/:id"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <EditStudentPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/assessments"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <PlaceholderPage title="Assessments" />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/schedule"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <PlaceholderPage title="Class Schedule" />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/reviews"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <PlaceholderPage title="Review & Feedback" />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/reports"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <PlaceholderPage title="Reports & Analytics" />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/settings"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <PlaceholderPage title="System Setting" />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        {/* path อื่นทั้งหมด */}
+        <Route
+          path="*"
+          element={
+            token ? (
+              <Navigate to="/admin/dashboard" replace />
+            ) : (
+              <Navigate to="/admin/login" replace />
+            )
+          }
+        />
+      </Routes>
     </BrowserRouter>
   );
 }
