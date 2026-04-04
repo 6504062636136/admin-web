@@ -29,6 +29,7 @@ function StudentListPage() {
   const [selectedUser, setSelectedUser] = useState(null);
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
 
+
   const fetchStudents = async () => {
     try {
       const res = await api.get("/admin/users", {
@@ -37,9 +38,13 @@ function StudentListPage() {
           search,
         },
       });
-      setUsers(res.data);
+
+      console.log("student list =", res.data);
+
+      setUsers(Array.isArray(res.data?.data) ? res.data.data : []);
     } catch (error) {
       console.error("Fetch students error:", error);
+      setUsers([]);
     }
   };
 
@@ -50,12 +55,14 @@ function StudentListPage() {
           role: "student",
         },
       });
-      setStats(res.data);
+
+      console.log("student stats =", res.data);
+
+      setStats(res.data?.data || res.data);
     } catch (error) {
-      console.error("Fetch student stats error:", error);
+      console.error("Fetch students error:", error);
     }
   };
-
   useEffect(() => {
     fetchStudents();
   }, [search]);

@@ -18,6 +18,8 @@ import EditStudentPage from "./pages/EditStudentPage";
 
 import AdminLoginPage from "./pages/AdminLoginPage";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
+import AdminTeacherApprovalPage from "./pages/admin/AdminTeacherApprovalPage";
+import AdminCourseApprovalPage from "./pages/admin/AdminCourseApprovalPage";
 
 function PlaceholderPage({ title }) {
   return <h2>{title}</h2>;
@@ -60,6 +62,28 @@ function App() {
             <AdminProtectedRoute>
               <AdminLayoutWrapper>
                 <AdminDashboardPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/approvals/teachers"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <AdminTeacherApprovalPage />
+              </AdminLayoutWrapper>
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/approvals/courses"
+          element={
+            <AdminProtectedRoute>
+              <AdminLayoutWrapper>
+                <AdminCourseApprovalPage />
               </AdminLayoutWrapper>
             </AdminProtectedRoute>
           }

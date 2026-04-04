@@ -29,22 +29,24 @@ function TeacherListPage() {
   const [selectedUser, setSelectedUser] = useState(null);
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
 
- const fetchTeachers = async () => {
-  try {
-    const res = await api.get("/admin/users", {
-      params: {
-        role: "teacher",
-        search,
-      },
-    });
+  const fetchTeachers = async () => {
+    try {
+      const res = await api.get("/admin/users", {
+        params: {
+          role: "teacher",
+          search,
+        },
+      });
 
-    console.log("teacher list =", res.data);
-    setUsers(Array.isArray(res.data) ? res.data : []);
-  } catch (error) {
-    console.error("Fetch teachers error:", error);
-    setUsers([]);
-  }
-};
+      console.log("teacher list =", res.data);
+
+      setUsers(Array.isArray(res.data?.data) ? res.data.data : []);
+    } catch (error) {
+      console.error("Fetch teachers error:", error);
+      setUsers([]);
+    }
+  };
+
   const fetchStats = async () => {
     try {
       const res = await api.get("/admin/users/stats", {
@@ -52,12 +54,14 @@ function TeacherListPage() {
           role: "teacher",
         },
       });
-      setStats(res.data);
+
+      console.log("teacher stats =", res.data);
+
+      setStats(res.data?.data || res.data);
     } catch (error) {
       console.error("Fetch teacher stats error:", error);
     }
   };
-
   useEffect(() => {
     fetchTeachers();
   }, [search]);

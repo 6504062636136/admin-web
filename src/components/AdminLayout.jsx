@@ -10,16 +10,19 @@ import BarChartRoundedIcon from "@mui/icons-material/BarChartRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import NotificationsNoneRoundedIcon from "@mui/icons-material/NotificationsNoneRounded";
 import AccountCircleRoundedIcon from "@mui/icons-material/AccountCircleRounded";
+import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import { Link, useLocation } from "react-router-dom";
 
 function AdminLayout({ children }) {
   const location = useLocation();
 
   const menuItems = [
-    { label: "Overview", path: "/", icon: <DashboardRoundedIcon fontSize="small" /> },
-    { label: "Courses", path: "/courses", icon: <MenuBookRoundedIcon fontSize="small" /> },
-    { label: "Teacher", path: "/teachers", icon: <SchoolRoundedIcon fontSize="small" /> },
-    { label: "Student", path: "/students", icon: <PersonRoundedIcon fontSize="small" /> },
+    { label: "Overview", path: "/admin/dashboard", icon: <DashboardRoundedIcon fontSize="small" /> },
+    { label: "Teacher Approvals", path: "/admin/approvals/teachers", icon: <CheckCircleRoundedIcon fontSize="small" /> },
+    { label: "Course Approvals", path: "/admin/approvals/courses", icon: <CheckCircleRoundedIcon fontSize="small" /> },
+    { label: "All Courses", path: "/courses", icon: <MenuBookRoundedIcon fontSize="small" /> },
+    { label: "All Teachers", path: "/teachers", icon: <SchoolRoundedIcon fontSize="small" /> },
+    { label: "All Students", path: "/students", icon: <PersonRoundedIcon fontSize="small" /> },
     { label: "Assessments", path: "/assessments", icon: <AssignmentRoundedIcon fontSize="small" /> },
     { label: "Class Schedule", path: "/schedule", icon: <EventNoteRoundedIcon fontSize="small" /> },
     { label: "Review & Feedback", path: "/reviews", icon: <RateReviewRoundedIcon fontSize="small" /> },
