@@ -15,12 +15,13 @@ import {
 } from "@mui/material";
 import BorderColorRoundedIcon from "@mui/icons-material/BorderColorRounded";
 import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
+import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 
 // ใช้ base URL เดียวกับหน้า EditTeacherPage
 const FILE_BASE_URL =
   import.meta.env.VITE_FILE_BASE_URL || "http://localhost:4000";
 
-function UserTable({ users, onEdit, onDelete, type = "teacher" }) {
+function UserTable({ users, onView, onEdit, onDelete, type = "teacher" }) {
   const getInitials = (user) => {
     const fullName =
       user.name || `${user.firstName || ""} ${user.lastName || ""}`.trim();
@@ -173,6 +174,22 @@ function UserTable({ users, onEdit, onDelete, type = "teacher" }) {
 
                 <TableCell sx={bodyCellStyle}>
                   <Stack direction="row" spacing={1}>
+                    {onView && (
+                      <Tooltip title="View details">
+                        <IconButton
+                          size="small"
+                          onClick={() => onView(user)}
+                          sx={{
+                            backgroundColor: "#1d4ed8",
+                            color: "#fff",
+                            "&:hover": { backgroundColor: "#1e40af" },
+                          }}
+                        >
+                          <VisibilityRoundedIcon sx={{ fontSize: 16 }} />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+
                     <Tooltip title="Edit">
                       <IconButton
                         size="small"

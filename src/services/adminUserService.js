@@ -1,34 +1,48 @@
-import api from '../api/axios';
+import api from "../api/axios";
+import { adaptAdminUser, adaptAdminUsers, extractList } from "./adminAdapters";
 
-export const mapUserFromApi = (data) => {
-  if (!data) return null;
-  return {
-    id: data.id || data._id,
-    name: data.name || data.fullName || `${data.firstName || ''} ${data.lastName || ''}`.trim() || 'Unknown User',
-    email: data.email || '-',
-    role: data.role || 'student',
-    status: data.status || 'inactive',
-    avatar: data.avatar || data.profileImage || null,
-    documentUrl: data.documentUrl || data.resumeUrl || null
-  };
-};
-
-export const fetchPendingTeachers = async () => {
-  try {
-    // กำหนด query params ตามหลักการกรอง backend เดิม
-    const res = await api.get('/admin/users', { params: { role: 'teacher', status: 'pending' } });
-    const raw = res.data?.data || res.data?.items || res.data || [];
-    return (Array.isArray(raw) ? raw : []).map(mapUserFromApi);
-  } catch (error) {
-    console.error("fetchPendingTeachers error:", error);
-    throw error;
+function unwrapUserPayload(payload) {
+  let current = payload;
+  for (let i = 0; i < 3; i += 1) {
+    if (!current || typeof current !== "object") break;
+    if (current?.data && typeof current.data === "object") {
+      current = current.data;
+      continue;
+    }
+    if (current?.user && typeof current.user === "object") {
+      current = current.user;
+      continue;
+    }
+    break;
   }
-};
+  return current || {};
+}
 
-export const approveTeacher = async (id) => {
-  return await api.patch(`/admin/users/${id}/approve`);
-};
+export async function fetchPendingTeachers() {
+  const res = await api.get("/admin/users", {
+    params: {
+      role: "teacher",
+      status: "pending",
+    },
+  });
 
-export const rejectTeacher = async (id, reason) => {
-  return await api.patch(`/admin/users/${id}/reject`, { reason });
-};
+  return adaptAdminUsers(extractList(res.data));
+}
+
+export async function updateTeacherApprovalStatus(userId, status) {
+  const res = await api.patch(`/admin/users/${userId}/approval`, {
+    status,
+  });
+
+  return res.data?.data || res.data;
+}
+
+export async function fetchAdminUsers(params = {}) {
+  const res = await api.get("/admin/users", { params });
+  return adaptAdminUsers(extractList(res.data));
+}
+
+export async function fetchAdminUserById(userId) {
+  const res = await api.get(`/admin/users/${userId}`);
+  return adaptAdminUser(unwrapUserPayload(res.data));
+}

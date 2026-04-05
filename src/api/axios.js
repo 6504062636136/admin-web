@@ -4,17 +4,17 @@ const api = axios.create({
   baseURL: "http://localhost:4000/api",
 });
 
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("adminToken");
+api.interceptors.request.use((config) => {
+  const token =
+    localStorage.getItem("adminToken") ||
+    localStorage.getItem("token") ||
+    localStorage.getItem("accessToken");
 
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
 
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+  return config;
+});
 
 export default api;

@@ -20,6 +20,31 @@ import api from "../api/axios";
 const FILE_BASE_URL =
   import.meta.env.VITE_FILE_BASE_URL || "http://localhost:4000";
 
+function unwrapUserPayload(payload) {
+  let current = payload;
+  for (let i = 0; i < 3; i += 1) {
+    if (!current || typeof current !== "object") break;
+    if (current?.data && typeof current.data === "object" && !Array.isArray(current.data)) {
+      current = current.data;
+      continue;
+    }
+    if (current?.user && typeof current.user === "object" && !Array.isArray(current.user)) {
+      current = current.user;
+      continue;
+    }
+    break;
+  }
+  return current || {};
+}
+
+function normalizeStatus(status) {
+  const value = String(status || "").trim().toLowerCase();
+  if (value === "active") return "Active";
+  if (value === "pending") return "Pending";
+  if (value === "inactive") return "Inactive";
+  return status || "Active";
+}
+
 function EditTeacherPage() {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -71,52 +96,62 @@ function EditTeacherPage() {
     return `${FILE_BASE_URL}${url}`;
   };
 
-  const fetchTeacher = async () => {
-    try {
-      setPageLoading(true);
-
-      const res = await api.get(`/admin/users/${id}`);
-      const user = res.data;
-
-      setFormData({
-        firstName: user.firstName || "",
-        lastName: user.lastName || "",
-        email: user.email || "",
-        password: "",
-        phone: user.phone || "",
-        address: user.address || "",
-        dateOfBirth: user.dateOfBirth || "",
-        placeOfBirth: user.placeOfBirth || "",
-        subject: user.subject || "",
-        degree: user.degree || "",
-        university: user.university || "",
-        city: user.city || "",
-        startEndDate: user.startEndDate || "",
-        status: user.status || "Active",
-        role: user.role || "teacher",
-      });
-
-      setExistingFiles({
-        photoUrl: user.photoUrl || "",
-        degreeCertificateUrl: user.degreeCertificateUrl || "",
-        teachingLicenseUrl: user.teachingLicenseUrl || "",
-        transcriptUrl: user.transcriptUrl || "",
-      });
-    } catch (error) {
-      console.error("Fetch teacher detail error:", error);
-
-      setToast({
-        open: true,
-        message: "Validation Error",
-        severity: "error",
-      });
-    } finally {
-      setPageLoading(false);
-    }
-  };
-
   useEffect(() => {
+    let cancelled = false;
+
+    const fetchTeacher = async () => {
+      try {
+        setPageLoading(true);
+
+        const res = await api.get(`/admin/users/${id}`);
+        const user = unwrapUserPayload(res.data);
+
+        if (cancelled) return;
+
+        setFormData({
+          firstName: user.firstName || "",
+          lastName: user.lastName || "",
+          email: user.email || "",
+          password: "",
+          phone: user.phone || "",
+          address: user.address || "",
+          dateOfBirth: user.dateOfBirth || "",
+          placeOfBirth: user.placeOfBirth || "",
+          subject: user.subject || "",
+          degree: user.degree || "",
+          university: user.university || "",
+          city: user.city || "",
+          startEndDate: user.startEndDate || "",
+          status: normalizeStatus(user.status),
+          role: user.role || "teacher",
+        });
+
+        setExistingFiles({
+          photoUrl: user.photoUrl || "",
+          degreeCertificateUrl: user.degreeCertificateUrl || "",
+          teachingLicenseUrl: user.teachingLicenseUrl || "",
+          transcriptUrl: user.transcriptUrl || "",
+        });
+      } catch (error) {
+        console.error("Fetch teacher detail error:", error);
+
+        if (cancelled) return;
+
+        setToast({
+          open: true,
+          message: "Validation Error",
+          severity: "error",
+        });
+      } finally {
+        if (!cancelled) setPageLoading(false);
+      }
+    };
+
     fetchTeacher();
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   const handleChange = (e) => {
@@ -152,6 +187,7 @@ function EditTeacherPage() {
       const submitData = new FormData();
 
       Object.entries(formData).forEach(([key, value]) => {
+        if (key === "password" && !String(value || "").trim()) return;
         submitData.append(key, value);
       });
 

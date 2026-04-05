@@ -1,36 +1,26 @@
-import api from '../api/axios';
+import api from "../api/axios";
+import { extractList, mapAdminCourseFromApi } from "./adminAdapters";
 
-export const mapCourseFromApi = (data) => {
-  if (!data) return null;
-  return {
-    id: data.id || data._id,
-    title: data.title || 'Untitled Course',
-    category: data.category || 'Uncategorized',
-    price: data.price || 0,
-    isFree: data.isFree || false,
-    status: data.status || 'draft',
-    instructorName: data.instructor?.name || data.instructor?.fullName || data.instructorName || data.instructor || 'Unknown Instructor',
-    level: data.level || 'All Levels',
-    sessionCount: data.sessionCount || data.sessions?.length || 0, // Fallback เช็คจาก array session
-    thumbnailUrl: data.thumbnailUrl || data.imageUrl || null
-  };
+export const fetchAdminCourses = async (params = {}) => {
+  const response = await api.get("/admin/courses", { params });
+  return extractList(response?.data).map(mapAdminCourseFromApi);
 };
 
 export const fetchPendingCourses = async () => {
-  try {
-    const res = await api.get('/admin/courses', { params: { status: 'pending_review' } });
-    const raw = res.data?.data || res.data?.items || res.data?.courses || res.data || [];
-    return (Array.isArray(raw) ? raw : []).map(mapCourseFromApi);
-  } catch (error) {
-    console.error("fetchPendingCourses error:", error);
-    throw error;
-  }
+  const courses = await fetchAdminCourses({ status: "pending" });
+  return courses.filter((course) => course.status === "pending");
 };
 
-export const approveCourse = async (id) => {
-  return await api.patch(`/admin/courses/${id}/approve`);
+export const updateCourseApprovalStatus = async (courseId, status) => {
+  const response = await api.put(`/admin/courses/${courseId}`, { status });
+  return mapAdminCourseFromApi(response?.data?.data || response?.data || {});
 };
 
-export const rejectCourse = async (id, reason) => {
-  return await api.patch(`/admin/courses/${id}/reject`, { reason });
+export const deleteAdminCourse = async (courseId) => {
+  await api.delete(`/admin/courses/${courseId}`);
+};
+
+export const fetchAdminCourseById = async (courseId) => {
+  const response = await api.get(`/admin/courses/${courseId}`);
+  return mapAdminCourseFromApi(response?.data?.data || response?.data || {});
 };

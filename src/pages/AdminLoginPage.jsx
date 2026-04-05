@@ -84,6 +84,11 @@ function AdminLoginPage() {
 
       const { user } = response.data;
 
+      if (String(user?.role || "").toLowerCase() !== "admin") {
+        setErrorMessage("บัญชีนี้ไม่มีสิทธิ์ใช้งานระบบแอดมิน");
+        return;
+      }
+
       // 4) เก็บ token และข้อมูล admin
       localStorage.setItem("adminToken", idToken);
       localStorage.setItem("adminUser", JSON.stringify(user));

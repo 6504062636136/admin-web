@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Box,
   Button,
@@ -13,6 +13,31 @@ import api from "../api/axios";
 
 const FILE_BASE_URL =
   import.meta.env.VITE_FILE_BASE_URL || "http://localhost:4000";
+
+function unwrapUserPayload(payload) {
+  let current = payload;
+  for (let i = 0; i < 3; i += 1) {
+    if (!current || typeof current !== "object") break;
+    if (current?.data && typeof current.data === "object" && !Array.isArray(current.data)) {
+      current = current.data;
+      continue;
+    }
+    if (current?.user && typeof current.user === "object" && !Array.isArray(current.user)) {
+      current = current.user;
+      continue;
+    }
+    break;
+  }
+  return current || {};
+}
+
+function normalizeStatus(status) {
+  const value = String(status || "").trim().toLowerCase();
+  if (value === "active") return "Active";
+  if (value === "pending") return "Pending";
+  if (value === "inactive") return "Inactive";
+  return status || "Active";
+}
 
 function EditStudentPage() {
   const navigate = useNavigate();
@@ -58,12 +83,12 @@ function EditStudentPage() {
     return `${FILE_BASE_URL}${url}`;
   };
 
-  const fetchStudent = async () => {
+  const fetchStudent = useCallback(async () => {
     try {
       setPageLoading(true);
 
       const res = await api.get(`/admin/users/${id}`);
-      const user = res.data;
+      const user = unwrapUserPayload(res.data);
 
       setFormData({
         firstName: user.firstName || "",
@@ -80,7 +105,7 @@ function EditStudentPage() {
         city: user.city || "",
         parentName: user.parentName || "",
         parentPhone: user.parentPhone || "",
-        status: user.status || "Active",
+        status: normalizeStatus(user.status),
         role: user.role || "student",
       });
 
@@ -95,11 +120,11 @@ function EditStudentPage() {
     } finally {
       setPageLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     fetchStudent();
-  }, [id]);
+  }, [fetchStudent]);
 
   const handleChange = (e) => {
     setFormData((prev) => ({
@@ -131,6 +156,7 @@ function EditStudentPage() {
       const submitData = new FormData();
 
       Object.entries(formData).forEach(([key, value]) => {
+        if (key === "password" && !String(value || "").trim()) return;
         submitData.append(key, value);
       });
 
