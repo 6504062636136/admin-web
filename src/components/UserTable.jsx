@@ -16,10 +16,7 @@ import {
 import BorderColorRoundedIcon from "@mui/icons-material/BorderColorRounded";
 import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
-
-// ใช้ base URL เดียวกับหน้า EditTeacherPage
-const FILE_BASE_URL =
-  import.meta.env.VITE_FILE_BASE_URL || "http://localhost:4000";
+import { resolveFileUrl } from "../utils/fileUrl";
 
 function UserTable({ users, onView, onEdit, onDelete, type = "teacher" }) {
   const getInitials = (user) => {
@@ -59,16 +56,7 @@ function UserTable({ users, onView, onEdit, onDelete, type = "teacher" }) {
   };
 
   const getPhotoSrc = (user) => {
-    if (!user.photoUrl) return "";
-
-    if (
-      user.photoUrl.startsWith("http://") ||
-      user.photoUrl.startsWith("https://")
-    ) {
-      return user.photoUrl;
-    }
-
-    return `${FILE_BASE_URL}${user.photoUrl}`;
+    return resolveFileUrl(user.photoUrl);
   };
 
   return (

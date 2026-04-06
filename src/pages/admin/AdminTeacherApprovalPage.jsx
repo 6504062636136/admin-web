@@ -20,14 +20,7 @@ import {
 } from "@mui/material";
 import ConfirmActionDialog from "../../components/common/ConfirmActionDialog";
 import { fetchAdminUserById, fetchPendingTeachers, updateTeacherApprovalStatus } from "../../services/adminUserService";
-
-const FILE_BASE_URL = import.meta.env.VITE_FILE_BASE_URL || "http://localhost:4000";
-
-function resolveFileUrl(url) {
-  if (!url) return "";
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  return `${FILE_BASE_URL}${url}`;
-}
+import { resolveFileUrl } from "../../utils/fileUrl";
 
 function getFileName(url) {
   try {

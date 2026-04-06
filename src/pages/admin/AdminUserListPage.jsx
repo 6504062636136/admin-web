@@ -38,9 +38,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { useNavigate } from "react-router-dom";
 import api from "../../api/axios";
 import { fetchAdminUserById, fetchAdminUsers } from "../../services/adminUserService";
-
-const FILE_BASE_URL =
-  import.meta.env.VITE_FILE_BASE_URL || "http://localhost:4000";
+import { resolveFileUrl } from "../../utils/fileUrl";
 
 const emptyAdminForm = {
   firstName: "",
@@ -510,7 +508,7 @@ function AdminUserListPage() {
                     <TableCell sx={bodyCellStyle}>
                       <Stack direction="row" spacing={1.5} alignItems="center">
                         <Avatar
-                          src={getFileUrl(user.avatarUrl)}
+                          src={resolveFileUrl(user.avatarUrl)}
                           alt={user.name}
                           sx={{
                             width: 44,
@@ -639,7 +637,7 @@ function AdminUserListPage() {
                 alignItems={{ xs: "flex-start", md: "center" }}
               >
                 <Avatar
-                  src={getFileUrl(selectedUser.avatarUrl || selectedUser.photoUrl)}
+                  src={resolveFileUrl(selectedUser.avatarUrl || selectedUser.photoUrl)}
                   alt={selectedUser.name}
                   sx={{ width: 72, height: 72, fontSize: 28, fontWeight: 700 }}
                 >
@@ -947,12 +945,6 @@ function DetailItem({ label, value }) {
       </Typography>
     </Box>
   );
-}
-
-function getFileUrl(url) {
-  if (!url) return "";
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  return `${FILE_BASE_URL}${url}`;
 }
 
 function getInitials(name) {

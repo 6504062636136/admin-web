@@ -18,9 +18,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
 import UserStatsCards from "../components/UserStatsCards";
 import UserTable from "../components/UserTable";
-
-const FILE_BASE_URL =
-  import.meta.env.VITE_FILE_BASE_URL || "http://localhost:4000";
+import { resolveFileUrl } from "../utils/fileUrl";
 
 function unwrapUserPayload(payload) {
   let current = payload;
@@ -69,12 +67,6 @@ function TeacherListPage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailUser, setDetailUser] = useState(null);
-
-  const getFileUrl = (url) => {
-    if (!url) return "";
-    if (url.startsWith("http://") || url.startsWith("https://")) return url;
-    return `${FILE_BASE_URL}${url}`;
-  };
 
   const getInitials = (user) => {
     const fullName =
@@ -282,7 +274,7 @@ function TeacherListPage() {
                 alignItems={{ xs: "flex-start", md: "center" }}
               >
                 <Avatar
-                  src={getFileUrl(detailUser.photoUrl)}
+                  src={resolveFileUrl(detailUser.photoUrl)}
                   alt={getDisplayName(detailUser)}
                   sx={{ width: 72, height: 72, fontSize: 28, fontWeight: 700 }}
                 >
@@ -346,25 +338,21 @@ function TeacherListPage() {
                   <DocumentItem
                     label="Degree Certificate"
                     url={detailUser.degreeCertificateUrl}
-                    getFileUrl={getFileUrl}
                   />
 
                   <DocumentItem
                     label="Teaching License"
                     url={detailUser.teachingLicenseUrl}
-                    getFileUrl={getFileUrl}
                   />
 
                   <DocumentItem
                     label="Transcript"
                     url={detailUser.transcriptUrl}
-                    getFileUrl={getFileUrl}
                   />
 
                   <DocumentItem
                     label="Teacher Document"
                     url={detailUser.teacherDocumentUrl}
-                    getFileUrl={getFileUrl}
                   />
                 </Box>
               </Box>
@@ -416,7 +404,7 @@ function DetailItem({ label, value }) {
   );
 }
 
-function DocumentItem({ label, url, getFileUrl }) {
+function DocumentItem({ label, url }) {
   return (
     <Box>
       <Typography sx={{ fontSize: 12, color: "#6b7280", fontWeight: 700 }}>
@@ -426,7 +414,7 @@ function DocumentItem({ label, url, getFileUrl }) {
       {url ? (
         <Box sx={{ mt: 0.5 }}>
           <a
-            href={getFileUrl(url)}
+            href={resolveFileUrl(url)}
             target="_blank"
             rel="noreferrer"
             style={{

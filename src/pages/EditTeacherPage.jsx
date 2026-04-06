@@ -16,9 +16,7 @@ import {
 } from "@mui/material";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
-
-const FILE_BASE_URL =
-  import.meta.env.VITE_FILE_BASE_URL || "http://localhost:4000";
+import { resolveFileUrl } from "../utils/fileUrl";
 
 function unwrapUserPayload(payload) {
   let current = payload;
@@ -89,12 +87,6 @@ function EditTeacherPage() {
     message: "",
     severity: "success",
   });
-
-  const getFileUrl = (url) => {
-    if (!url) return "";
-    if (url.startsWith("http://") || url.startsWith("https://")) return url;
-    return `${FILE_BASE_URL}${url}`;
-  };
 
   useEffect(() => {
     let cancelled = false;
@@ -359,7 +351,7 @@ function EditTeacherPage() {
                 {existingFiles.photoUrl ? (
                   <Box sx={{ mb: 2 }}>
                     <img
-                      src={getFileUrl(existingFiles.photoUrl)}
+                      src={resolveFileUrl(existingFiles.photoUrl)}
                       alt="Teacher"
                       style={{
                         width: 140,
@@ -514,8 +506,8 @@ function EditTeacherPage() {
             <Box sx={{ p: 3 }}>
               <FieldLabel text="Current Degree Certificate" />
               {existingFiles.degreeCertificateUrl ? (
-                <a
-                  href={getFileUrl(existingFiles.degreeCertificateUrl)}
+                  <a
+                  href={resolveFileUrl(existingFiles.degreeCertificateUrl)}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -543,8 +535,8 @@ function EditTeacherPage() {
 
               <FieldLabel text="Current Teaching License" />
               {existingFiles.teachingLicenseUrl ? (
-                <a
-                  href={getFileUrl(existingFiles.teachingLicenseUrl)}
+                  <a
+                  href={resolveFileUrl(existingFiles.teachingLicenseUrl)}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -572,8 +564,8 @@ function EditTeacherPage() {
 
               <FieldLabel text="Current Transcript" />
               {existingFiles.transcriptUrl ? (
-                <a
-                  href={getFileUrl(existingFiles.transcriptUrl)}
+                  <a
+                  href={resolveFileUrl(existingFiles.transcriptUrl)}
                   target="_blank"
                   rel="noreferrer"
                 >

@@ -10,9 +10,7 @@ import {
 } from "@mui/material";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
-
-const FILE_BASE_URL =
-  import.meta.env.VITE_FILE_BASE_URL || "http://localhost:4000";
+import { resolveFileUrl } from "../utils/fileUrl";
 
 function unwrapUserPayload(payload) {
   let current = payload;
@@ -76,12 +74,6 @@ function EditStudentPage() {
 
   const [loading, setLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
-
-  const getFileUrl = (url) => {
-    if (!url) return "";
-    if (url.startsWith("http://") || url.startsWith("https://")) return url;
-    return `${FILE_BASE_URL}${url}`;
-  };
 
   const fetchStudent = useCallback(async () => {
     try {
@@ -307,7 +299,7 @@ function EditStudentPage() {
                 {existingFiles.photoUrl ? (
                   <Box sx={{ mb: 2 }}>
                     <img
-                      src={getFileUrl(existingFiles.photoUrl)}
+                      src={resolveFileUrl(existingFiles.photoUrl)}
                       alt="Student"
                       style={{
                         width: 140,
@@ -471,7 +463,7 @@ function EditStudentPage() {
               <FieldLabel text="Current Transcript" />
               {existingFiles.transcriptUrl ? (
                 <a
-                  href={getFileUrl(existingFiles.transcriptUrl)}
+                  href={resolveFileUrl(existingFiles.transcriptUrl)}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -498,7 +490,7 @@ function EditStudentPage() {
               <FieldLabel text="Current Student Card" />
               {existingFiles.studentCardUrl ? (
                 <a
-                  href={getFileUrl(existingFiles.studentCardUrl)}
+                  href={resolveFileUrl(existingFiles.studentCardUrl)}
                   target="_blank"
                   rel="noreferrer"
                 >

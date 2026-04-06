@@ -24,6 +24,7 @@ import {
 import BorderColorRoundedIcon from "@mui/icons-material/BorderColorRounded";
 import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 import api from "../api/axios";
+import { resolveFileUrl } from "../utils/fileUrl";
 
 const emptyForm = {
   name: "",
@@ -304,7 +305,7 @@ function Users() {
                   <TableCell sx={bodyCellStyle}>
                     {user.photoUrl ? (
                       <Avatar
-                        src={user.photoUrl}
+                        src={resolveFileUrl(user.photoUrl)}
                         alt={user.name || "User"}
                         sx={{ width: 38, height: 38 }}
                       />

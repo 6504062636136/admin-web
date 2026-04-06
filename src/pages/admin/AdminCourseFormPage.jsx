@@ -28,6 +28,7 @@ import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
 import api from "../../api/axios";
 import CurriculumBuilder from "../../components/course/CurriculumBuilder";
+import { resolveFileUrl } from "../../utils/fileUrl";
 
 const categoryOptions = ["Programming", "Mathematics", "Science", "Physics", "Chemistry", "Biology", "English", "Data Analysis"];
 const statusOptions = ["draft", "pending_review", "approved", "published", "archived"];
@@ -451,7 +452,7 @@ function AdminCourseFormPage() {
       const payload = buildPayload();
       if (!isEditMode && overrideStatus) payload.status = overrideStatus;
       let res;
-      if (!isEditMode && thumbnailFile) {
+      if (thumbnailFile) {
         const formData = new FormData();
         formData.append("thumbnail", thumbnailFile);
         formData.append("data", JSON.stringify(payload));
@@ -847,7 +848,7 @@ function SectionTitle({ icon, text }) {
 }
 
 function PreviewImage({ form, thumbnailFile }) {
-  const previewSrc = thumbnailFile ? URL.createObjectURL(thumbnailFile) : form.thumbnailUrl || "";
+  const previewSrc = thumbnailFile ? URL.createObjectURL(thumbnailFile) : resolveFileUrl(form.thumbnailUrl) || "";
   return previewSrc ? <Box component="img" src={previewSrc} alt="thumbnail preview" sx={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 3, border: "1px solid #dbe5ef" }} /> : <Box sx={{ height: 180, borderRadius: 3, border: "1px dashed #cbd5e1", background: "linear-gradient(135deg, rgba(10,93,125,0.12), rgba(124,58,237,0.08))", display: "grid", placeItems: "center" }}><Typography sx={{ color: "#475569", fontWeight: 700 }}>No thumbnail selected</Typography></Box>;
 }
 

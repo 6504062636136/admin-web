@@ -27,6 +27,7 @@ import RestoreRoundedIcon from "@mui/icons-material/RestoreRounded";
 import ConfirmActionDialog from "../../components/common/ConfirmActionDialog";
 import api from "../../api/axios";
 import { fetchAdminCourseById, updateCourseApprovalStatus } from "../../services/adminCourseService";
+import { resolveFileUrl } from "../../utils/fileUrl";
 
 function AdminCourseApprovalDetailPage() {
   const { id } = useParams();
@@ -374,7 +375,7 @@ function AdminCourseApprovalDetailPage() {
               border: "1px solid #dbe5ef",
               background:
                 course?.thumbnailUrl
-                  ? `center / cover no-repeat url(${course.thumbnailUrl})`
+                  ? `center / cover no-repeat url(${resolveFileUrl(course.thumbnailUrl)})`
                   : "linear-gradient(135deg, #0a5d7d, #1d4ed8)",
               display: "grid",
               placeItems: "center",
