@@ -316,18 +316,6 @@ function AdminTeacherApprovalPage() {
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>
           <Button onClick={handleCloseDetail}>Close</Button>
-          {detailState.teacher?.id && (
-            <Button
-              variant="outlined"
-              onClick={() => {
-                handleCloseDetail();
-                navigate(`/teachers/edit/${detailState.teacher.id}`);
-              }}
-              sx={{ textTransform: "none" }}
-            >
-              Edit Teacher
-            </Button>
-          )}
         </DialogActions>
       </Dialog>
 
