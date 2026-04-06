@@ -13,6 +13,7 @@ import {
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
+import { uploadFileToStorage } from "../firebase/storage";
 
 function AddTeacherPage() {
   const navigate = useNavigate();
@@ -80,30 +81,36 @@ function AddTeacherPage() {
     try {
       setLoading(true);
 
-      const data = new FormData();
+      // Upload files to Firebase Storage first
+      const uploadedUrls = {};
 
-      Object.keys(formData).forEach((key) => {
-        data.append(key, formData[key]);
-      });
+      if (files.photoFile) {
+        uploadedUrls.photoUrl = await uploadFileToStorage(files.photoFile, "teachers/photos");
+      }
 
-      if (files.photoFile) data.append("photo", files.photoFile);
       if (files.degreeCertificateFile) {
-        data.append("degreeCertificate", files.degreeCertificateFile);
+        uploadedUrls.degreeCertificateUrl = await uploadFileToStorage(files.degreeCertificateFile, "teachers/certificates");
       }
-      if (files.teachingLicenseFile) {
-        data.append("teachingLicense", files.teachingLicenseFile);
-      }
-      if (files.transcriptFile) data.append("transcript", files.transcriptFile);
 
-      await api.post("/admin/users", data, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      });
+      if (files.teachingLicenseFile) {
+        uploadedUrls.teachingLicenseUrl = await uploadFileToStorage(files.teachingLicenseFile, "teachers/licenses");
+      }
+
+      if (files.transcriptFile) {
+        uploadedUrls.transcriptUrl = await uploadFileToStorage(files.transcriptFile, "teachers/transcripts");
+      }
+
+      // Prepare form data with uploaded URLs
+      const data = {
+        ...formData,
+        ...uploadedUrls,
+      };
+
+      await api.post("/admin/users", data);
 
       setToast({
         open: true,
-        message: "Success",
+        message: "Teacher created successfully",
         severity: "success",
       });
 
@@ -115,7 +122,7 @@ function AddTeacherPage() {
 
       setToast({
         open: true,
-        message: error?.response?.data?.error || "Validation Error",
+        message: error?.response?.data?.error || "Failed to create teacher",
         severity: "error",
       });
     } finally {
