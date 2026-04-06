@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Alert,
@@ -19,7 +19,13 @@ import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import SchoolRoundedIcon from "@mui/icons-material/SchoolRounded";
 import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
 import ViewModuleRoundedIcon from "@mui/icons-material/ViewModuleRounded";
+import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
+import AccessTimeRoundedIcon from "@mui/icons-material/AccessTimeRounded";
+import PublishRoundedIcon from "@mui/icons-material/PublishRounded";
+import UnpublishedRoundedIcon from "@mui/icons-material/UnpublishedRounded";
+import RestoreRoundedIcon from "@mui/icons-material/RestoreRounded";
 import ConfirmActionDialog from "../../components/common/ConfirmActionDialog";
+import api from "../../api/axios";
 import { fetchAdminCourseById, updateCourseApprovalStatus } from "../../services/adminCourseService";
 
 function AdminCourseApprovalDetailPage() {
@@ -28,8 +34,12 @@ function AdminCourseApprovalDetailPage() {
 
   const [loading, setLoading] = useState(true);
   const [submitLoading, setSubmitLoading] = useState(false);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [teachersLoading, setTeachersLoading] = useState(false);
   const [error, setError] = useState("");
   const [course, setCourse] = useState(null);
+  const [sessions, setSessions] = useState([]);
+  const [teachers, setTeachers] = useState([]);
   const [confirmState, setConfirmState] = useState({ open: false, action: "" });
   const [snackbar, setSnackbar] = useState({
     open: false,
@@ -37,7 +47,121 @@ function AdminCourseApprovalDetailPage() {
     severity: "success",
   });
 
-  const loadCourse = async () => {
+  const extractList = useCallback((payload) => {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.results)) return payload.results;
+    if (Array.isArray(payload?.users)) return payload.users;
+    if (Array.isArray(payload?.teachers)) return payload.teachers;
+    return [];
+  }, []);
+
+  const extractObjectId = useCallback((value) => {
+    if (!value) return "";
+    if (typeof value === "string") return value;
+    if (typeof value === "object") {
+      const direct = value?._id ?? value?.id ?? value?.$oid ?? value?.oid;
+      if (!direct) return "";
+      if (typeof direct === "string") return direct;
+      if (typeof direct === "object") {
+        return direct?._id || direct?.id || direct?.$oid || direct?.oid || "";
+      }
+      return "";
+    }
+    return "";
+  }, []);
+
+  const mapSessionRow = useCallback((session = {}) => ({
+    id: extractObjectId(session?.id) || extractObjectId(session?._id) || "",
+    title: session?.title || "",
+    startDate: session?.startDate || "",
+    endDate: session?.endDate || "",
+    startTime: session?.startTime || "",
+    endTime: session?.endTime || "",
+    location: session?.location || "",
+    meetingLink: session?.meetingLink || session?.onlineLink || "",
+    capacity: session?.capacity ?? session?.maxParticipants ?? "",
+    instructorId:
+      extractObjectId(session?.instructorId) ||
+      extractObjectId(session?.teacherId) ||
+      extractObjectId(session?.instructor) ||
+      extractObjectId(session?.teacher) ||
+      "",
+    instructorName:
+      session?.instructorName ||
+      session?.instructor?.name ||
+      `${session?.instructor?.firstName || ""} ${session?.instructor?.lastName || ""}`.trim() ||
+      "",
+    raw: session,
+  }), [extractObjectId]);
+
+  const fetchTeachers = useCallback(async () => {
+    try {
+      setTeachersLoading(true);
+      const candidates = [
+        { url: "/admin/users", params: { role: "teacher" } },
+        { url: "/admin/users", params: { role: "Teacher" } },
+        { url: "/admin/users", params: { role: "TEACHER" } },
+        { url: "/admin/teachers" },
+        { url: "/teachers" },
+      ];
+
+      let resolved = [];
+      let lastErr;
+      for (const candidate of candidates) {
+        try {
+          const res = await api.get(candidate.url, candidate.params ? { params: candidate.params } : undefined);
+          const rows = extractList(res.data?.data ?? res.data);
+          if (Array.isArray(rows) && rows.length > 0) {
+            resolved = rows;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+          const status = err?.response?.status;
+          if (status === 404 || status === 405) continue;
+        }
+      }
+
+      if (resolved.length === 0 && lastErr) throw lastErr;
+      setTeachers(resolved);
+    } catch (err) {
+      console.error("fetchTeachers error:", err);
+      setTeachers([]);
+    } finally {
+      setTeachersLoading(false);
+    }
+  }, [extractList]);
+
+  const fetchSessionsByCourseId = useCallback(async (courseId) => {
+    const candidates = [
+      "/admin/session",
+      "/admin/sessions",
+      "/session",
+      "/sessions",
+      `/admin/courses/${courseId}/sessions`,
+      `/courses/${courseId}/sessions`,
+    ];
+
+    let lastErr;
+    for (const endpoint of candidates) {
+      try {
+        const res = await api.get(endpoint, { params: { courseId } });
+        const list = extractList(res.data?.data ?? res.data);
+        return Array.isArray(list) ? list.map(mapSessionRow) : [];
+      } catch (err) {
+        lastErr = err;
+        const status = err?.response?.status;
+        if (status === 404 || status === 405) continue;
+        throw err;
+      }
+    }
+
+    throw lastErr;
+  }, [extractList, mapSessionRow]);
+
+  const loadCourse = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -46,25 +170,54 @@ function AdminCourseApprovalDetailPage() {
         ...data.raw,
         ...data,
       });
+
+      setSessionsLoading(true);
+      try {
+        const sessionRows = await fetchSessionsByCourseId(id);
+        setSessions(Array.isArray(sessionRows) ? sessionRows : []);
+      } catch (sessionErr) {
+        console.error("fetchSessionsByCourseId error:", sessionErr);
+        setSessions([]);
+      } finally {
+        setSessionsLoading(false);
+      }
     } catch (err) {
       setError(err?.response?.data?.message || "Failed to load course detail.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [fetchSessionsByCourseId, id]);
 
   useEffect(() => {
+    fetchTeachers();
     loadCourse();
-  }, [id]);
+  }, [fetchTeachers, loadCourse]);
 
   const handleSubmitAction = async () => {
     try {
       setSubmitLoading(true);
-      const nextStatus = confirmState.action === "approve" ? "approved" : "rejected";
+      const normalizedAction = String(confirmState.action || "").toLowerCase();
+      const nextStatus =
+        normalizedAction === "approve"
+          ? "approved"
+          : normalizedAction === "reject"
+            ? "rejected"
+            : normalizedAction === "publish"
+              ? "published"
+              : normalizedAction === "restore"
+                ? "published"
+                : "archived";
       await updateCourseApprovalStatus(id, nextStatus);
       setSnackbar({
         open: true,
-        message: `Course ${nextStatus} successfully.`,
+        message:
+          normalizedAction === "publish"
+            ? "Course published successfully."
+            : normalizedAction === "restore"
+              ? "Course restored successfully."
+              : normalizedAction === "archive"
+                ? "Course archived successfully."
+                : `Course ${nextStatus} successfully.`,
         severity: "success",
       });
       setConfirmState({ open: false, action: "" });
@@ -80,7 +233,27 @@ function AdminCourseApprovalDetailPage() {
     }
   };
 
-  const disableApprove = Number(course?.sessionCount || course?.curriculum?.length || 0) <= 0;
+  const disableApprove = sessionsLoading ? true : sessions.length <= 0;
+  const normalizedStatus = useMemo(() => String(course?.status || "").toLowerCase(), [course?.status]);
+  const isApproved = normalizedStatus === "approved";
+  const isPublished = normalizedStatus === "published";
+  const isArchived = normalizedStatus === "archived";
+  const isPendingReview = ["pending", "pending_review"].includes(normalizedStatus);
+
+  const teacherNameById = useMemo(() => {
+    const map = new Map();
+    for (const teacher of Array.isArray(teachers) ? teachers : []) {
+      const teacherId = extractObjectId(teacher?._id) || extractObjectId(teacher?.id);
+      if (!teacherId) continue;
+      const teacherName =
+        teacher?.name ||
+        `${teacher?.firstName || ""} ${teacher?.lastName || ""}`.trim() ||
+        teacher?.email ||
+        "";
+      if (teacherName) map.set(teacherId, teacherName);
+    }
+    return map;
+  }, [extractObjectId, teachers]);
 
   const overviewItems = useMemo(
     () => [
@@ -106,7 +279,7 @@ function AdminCourseApprovalDetailPage() {
       },
       {
         label: "Sessions",
-        value: String(course?.sessionCount || course?.curriculum?.length || 0),
+        value: sessionsLoading ? "Loading..." : String(sessions.length),
         icon: <MenuBookRoundedIcon fontSize="small" />,
       },
       {
@@ -120,7 +293,7 @@ function AdminCourseApprovalDetailPage() {
         icon: <PaymentsRoundedIcon fontSize="small" />,
       },
     ],
-    [course]
+    [course, sessions.length, sessionsLoading]
   );
 
   if (loading) {
@@ -331,8 +504,12 @@ function AdminCourseApprovalDetailPage() {
           >
             <SectionHeader title="Course Sessions" />
             <Stack spacing={2} sx={{ p: 2.5 }}>
-              {Array.isArray(course?.sessions) && course.sessions.length > 0 ? (
-                course.sessions.map((session, index) => (
+              {sessionsLoading ? (
+                <Box sx={{ minHeight: 140, display: "grid", placeItems: "center" }}>
+                  <CircularProgress size={24} />
+                </Box>
+              ) : Array.isArray(sessions) && sessions.length > 0 ? (
+                sessions.map((session, index) => (
                   <Box
                     key={session?._id || session?.id || `session-${index}`}
                     sx={{
@@ -352,11 +529,20 @@ function AdminCourseApprovalDetailPage() {
                         <Typography sx={{ fontSize: 17, fontWeight: 800, color: "#0f172a" }}>
                           {session?.title || `Session ${index + 1}`}
                         </Typography>
-                        <Chip
-                          label={getSessionScheduleText(session)}
-                          size="small"
-                          sx={metaChipStyle}
-                        />
+                        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+                          <Chip
+                            icon={<CalendarMonthRoundedIcon fontSize="small" />}
+                            label={formatDateRange(session)}
+                            size="small"
+                            sx={metaChipStyle}
+                          />
+                          <Chip
+                            icon={<AccessTimeRoundedIcon fontSize="small" />}
+                            label={formatTimeRange(session)}
+                            size="small"
+                            sx={metaChipStyle}
+                          />
+                        </Stack>
                       </Stack>
 
                       <Box
@@ -369,7 +555,14 @@ function AdminCourseApprovalDetailPage() {
                         <InfoCard
                           icon={<SchoolRoundedIcon fontSize="small" />}
                           label="Session Instructor"
-                          value={session?.instructor?.name || session?.instructorName || course?.instructorName || "-"}
+                          value={
+                            session?.instructorName ||
+                            teacherNameById.get(extractObjectId(session?.instructorId)) ||
+                            session?.raw?.instructor?.name ||
+                            (teachersLoading ? "Loading..." : "") ||
+                            course?.instructorName ||
+                            "-"
+                          }
                         />
                         <InfoCard
                           icon={<ViewModuleRoundedIcon fontSize="small" />}
@@ -417,38 +610,99 @@ function AdminCourseApprovalDetailPage() {
               value={disableApprove ? "Missing sessions" : "Ready to review"}
             />
 
-            <Button
-              variant="contained"
-              color="success"
-              startIcon={<CheckCircleRoundedIcon />}
-              disabled={submitLoading || disableApprove}
-              onClick={() => setConfirmState({ open: true, action: "approve" })}
-              sx={{
-                height: 44,
-                borderRadius: "999px",
-                textTransform: "none",
-                fontWeight: 700,
-                boxShadow: "none",
-              }}
-            >
-              Approve Course
-            </Button>
+            {isPendingReview && (
+              <>
+                <Button
+                  variant="contained"
+                  color="success"
+                  startIcon={<CheckCircleRoundedIcon />}
+                  disabled={submitLoading || disableApprove}
+                  onClick={() => setConfirmState({ open: true, action: "approve" })}
+                  sx={{
+                    height: 44,
+                    borderRadius: "999px",
+                    textTransform: "none",
+                    fontWeight: 700,
+                    boxShadow: "none",
+                  }}
+                >
+                  Approve Course
+                </Button>
 
-            <Button
-              variant="outlined"
-              color="error"
-              startIcon={<CancelRoundedIcon />}
-              disabled={submitLoading}
-              onClick={() => setConfirmState({ open: true, action: "reject" })}
-              sx={{
-                height: 44,
-                borderRadius: "999px",
-                textTransform: "none",
-                fontWeight: 700,
-              }}
-            >
-              Reject Course
-            </Button>
+                <Button
+                  variant="outlined"
+                  color="error"
+                  startIcon={<CancelRoundedIcon />}
+                  disabled={submitLoading}
+                  onClick={() => setConfirmState({ open: true, action: "reject" })}
+                  sx={{
+                    height: 44,
+                    borderRadius: "999px",
+                    textTransform: "none",
+                    fontWeight: 700,
+                  }}
+                >
+                  Reject Course
+                </Button>
+              </>
+            )}
+
+            {isApproved && (
+              <Button
+                variant="contained"
+                color="success"
+                startIcon={<PublishRoundedIcon />}
+                disabled={submitLoading}
+                onClick={() => setConfirmState({ open: true, action: "publish" })}
+                sx={{
+                  height: 44,
+                  borderRadius: "999px",
+                  textTransform: "none",
+                  fontWeight: 700,
+                  boxShadow: "none",
+                }}
+              >
+                Publish
+              </Button>
+            )}
+
+            {isPublished && (
+              <Button
+                variant="contained"
+                color="warning"
+                startIcon={<UnpublishedRoundedIcon />}
+                disabled={submitLoading}
+                onClick={() => setConfirmState({ open: true, action: "archive" })}
+                sx={{
+                  height: 44,
+                  borderRadius: "999px",
+                  textTransform: "none",
+                  fontWeight: 700,
+                  boxShadow: "none",
+                }}
+              >
+                Close Course
+              </Button>
+            )}
+
+            {isArchived && (
+              <Button
+                variant="contained"
+                color="primary"
+                startIcon={<RestoreRoundedIcon />}
+                disabled={submitLoading}
+                onClick={() => setConfirmState({ open: true, action: "restore" })}
+                sx={{
+                  height: 44,
+                  borderRadius: "999px",
+                  textTransform: "none",
+                  fontWeight: 700,
+                  boxShadow: "none",
+                }}
+              >
+                Restore
+              </Button>
+            )}
 
             <Button
               variant="outlined"
@@ -468,10 +722,48 @@ function AdminCourseApprovalDetailPage() {
 
       <ConfirmActionDialog
         open={confirmState.open}
-        title={`${confirmState.action === "approve" ? "Approve" : "Reject"} Course`}
-        description={`Confirm to ${confirmState.action} ${course?.title || "this course"}?`}
-        confirmLabel={confirmState.action === "approve" ? "Approve" : "Reject"}
-        confirmColor={confirmState.action === "approve" ? "success" : "error"}
+        title={
+          confirmState.action === "approve"
+            ? "Approve Course"
+            : confirmState.action === "reject"
+              ? "Reject Course"
+              : confirmState.action === "publish"
+                ? "Publish Course"
+                : confirmState.action === "restore"
+                  ? "Restore Course"
+                  : "Close Course"
+        }
+        description={
+          confirmState.action === "publish"
+            ? `Please confirm publishing ${course?.title || "this course"}.`
+            : confirmState.action === "restore"
+              ? `Please confirm restoring ${course?.title || "this course"}.`
+              : confirmState.action === "archive"
+                ? `Please confirm closing ${course?.title || "this course"}.`
+                : `Confirm to ${confirmState.action} ${course?.title || "this course"}?`
+        }
+        confirmLabel={
+          confirmState.action === "approve"
+            ? "Approve"
+            : confirmState.action === "reject"
+              ? "Reject"
+              : confirmState.action === "publish"
+                ? "Publish"
+                : confirmState.action === "restore"
+                  ? "Restore"
+                  : "Archive"
+        }
+        confirmColor={
+          confirmState.action === "approve"
+            ? "success"
+            : confirmState.action === "reject"
+              ? "error"
+              : confirmState.action === "publish"
+                ? "success"
+                : confirmState.action === "restore"
+                  ? "primary"
+                  : "warning"
+        }
         loading={submitLoading}
         onClose={() => setConfirmState({ open: false, action: "" })}
         onConfirm={handleSubmitAction}
@@ -621,27 +913,20 @@ function getScheduleText(course) {
   return `${dateText} | ${timeText}`;
 }
 
-function getSessionScheduleText(session) {
+function formatDateRange(session) {
   const startDate = session?.startDate;
   const endDate = session?.endDate;
+  if (!startDate && !endDate) return "Date: -";
+  if (startDate && endDate) return `Date: ${startDate} to ${endDate}`;
+  return `Date: ${startDate || endDate}`;
+}
+
+function formatTimeRange(session) {
   const startTime = session?.startTime;
   const endTime = session?.endTime;
-
-  if (!startDate && !endDate && !startTime && !endTime) {
-    return "Not scheduled";
-  }
-
-  const dateText =
-    startDate && endDate
-      ? `${startDate} to ${endDate}`
-      : startDate || endDate || "Date not complete";
-
-  const timeText =
-    startTime && endTime
-      ? `${startTime} to ${endTime}`
-      : startTime || endTime || "Time not complete";
-
-  return `${dateText} | ${timeText}`;
+  if (!startTime && !endTime) return "Time: -";
+  if (startTime && endTime) return `Time: ${startTime} to  ${endTime}`;
+  return `Time: ${startTime || endTime}`;
 }
 
 function getStatusChipStyle(status) {

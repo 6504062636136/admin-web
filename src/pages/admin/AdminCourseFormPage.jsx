@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Alert,
@@ -40,6 +40,7 @@ const initialForm = {
 };
 
 const createEmptySession = () => ({
+  id: "",
   title: "",
   startDate: "",
   endDate: "",
@@ -49,6 +50,7 @@ const createEmptySession = () => ({
   meetingLink: "",
   capacity: "",
   instructorId: "",
+  instructorName: "",
 });
 
 function TabPanel({ value, index, children }) {
@@ -60,10 +62,14 @@ function AdminCourseFormPage() {
   const navigate = useNavigate();
   const { id } = useParams();
   const isEditMode = Boolean(id);
+  const sessionsApiBaseRef = useRef(null);
   const [tabValue, setTabValue] = useState(0);
   const [form, setForm] = useState(initialForm);
   const [sections, setSections] = useState([]);
   const [sessions, setSessions] = useState([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsSaving, setSessionsSaving] = useState(false);
+  const [deletedSessionIds, setDeletedSessionIds] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [students, setStudents] = useState([]);
   const [thumbnailFile, setThumbnailFile] = useState(null);
@@ -74,15 +80,124 @@ function AdminCourseFormPage() {
   const [success, setSuccess] = useState("");
 
   const pageTitle = useMemo(() => (isEditMode ? "Edit Course" : "Add New Course"), [isEditMode]);
+  const normalizedStatus = useMemo(() => String(form.status || "").toLowerCase(), [form.status]);
+  const canEditCourse = useMemo(() => (!isEditMode ? true : normalizedStatus === "draft"), [isEditMode, normalizedStatus]);
 
   const handleChange = (field, value) => setForm((prev) => ({ ...prev, [field]: value }));
+
+  const extractList = useCallback((payload) => {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.results)) return payload.results;
+    if (Array.isArray(payload?.users)) return payload.users;
+    if (Array.isArray(payload?.teachers)) return payload.teachers;
+    return [];
+  }, []);
+
+  const extractObjectId = useCallback((value) => {
+    if (!value) return "";
+    if (typeof value === "string") return value;
+    if (typeof value === "object") {
+      const direct = value?._id ?? value?.id ?? value?.$oid ?? value?.oid;
+      if (!direct) return "";
+      if (typeof direct === "string") return direct;
+      if (typeof direct === "object") {
+        return direct?._id || direct?.id || direct?.$oid || direct?.oid || "";
+      }
+      return "";
+    }
+    return "";
+  }, []);
+
+  const mapSessionRow = useCallback((session = {}) => ({
+    id: extractObjectId(session?.id) || extractObjectId(session?._id) || "",
+    title: session?.title || "",
+    startDate: session?.startDate || session?.date || "",
+    endDate: session?.endDate || session?.date || "",
+    startTime: session?.startTime || "",
+    endTime: session?.endTime || "",
+    location: session?.location || "",
+    meetingLink: session?.meetingLink || session?.meetLink || session?.onlineLink || "",
+    capacity: session?.capacity ?? session?.maxSeats ?? "",
+    instructorId:
+      extractObjectId(session?.instructorId) ||
+      extractObjectId(session?.teacherId) ||
+      extractObjectId(session?.instructor) ||
+      extractObjectId(session?.teacher) ||
+      "",
+    instructorName:
+      session?.instructorName ||
+      session?.instructor?.name ||
+      `${session?.instructor?.firstName || ""} ${session?.instructor?.lastName || ""}`.trim() ||
+      "",
+  }), [extractObjectId]);
+
+  const shouldTryNextSessionEndpoint = (err) => {
+    const status = err?.response?.status;
+    return status === 404 || status === 405;
+  };
+
+  const fetchSessionsByCourseId = useCallback(async (courseId) => {
+    if (!courseId) return [];
+
+    const candidates = [
+      "/admin/session",
+      "/admin/sessions",
+      "/session",
+      "/sessions",
+    ];
+
+    const resolvedBase = sessionsApiBaseRef.current ? [sessionsApiBaseRef.current] : [];
+    const bases = [...resolvedBase, ...candidates.filter((item) => item !== sessionsApiBaseRef.current)];
+
+    let lastErr;
+    for (const base of bases) {
+      try {
+        const res = await api.get(base, { params: { courseId } });
+        sessionsApiBaseRef.current = base;
+        return extractList(res.data?.data ?? res.data);
+      } catch (err) {
+        lastErr = err;
+        if (shouldTryNextSessionEndpoint(err)) continue;
+        throw err;
+      }
+    }
+
+    throw lastErr;
+  }, [extractList]);
 
   useEffect(() => {
     const fetchTeachers = async () => {
       try {
         setTeacherLoading(true);
-        const res = await api.get("/admin/users", { params: { role: "teacher" } });
-        setTeachers(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : []);
+        const candidates = [
+          { url: "/admin/users", params: { role: "teacher" } },
+          { url: "/admin/users", params: { role: "Teacher" } },
+          { url: "/admin/users", params: { role: "TEACHER" } },
+          { url: "/admin/teachers" },
+          { url: "/teachers" },
+        ];
+
+        let resolved = [];
+        let lastErr;
+        for (const candidate of candidates) {
+          try {
+            const res = await api.get(candidate.url, candidate.params ? { params: candidate.params } : undefined);
+            const teacherRows = extractList(res.data?.data ?? res.data);
+            if (Array.isArray(teacherRows) && teacherRows.length > 0) {
+              resolved = teacherRows;
+              break;
+            }
+          } catch (err) {
+            lastErr = err;
+            const status = err?.response?.status;
+            if (status === 404 || status === 405) continue;
+          }
+        }
+
+        if (resolved.length === 0 && lastErr) throw lastErr;
+        setTeachers(resolved);
       } catch (err) {
         console.error("fetchTeachers error:", err);
         setError("Failed to load teachers.");
@@ -109,23 +224,23 @@ function AdminCourseFormPage() {
           hasCertificate: Boolean(course?.hasCertificate), featured: Boolean(course?.featured),
         });
         setSections(Array.isArray(course?.curriculum) ? course.curriculum : []);
-        setSessions(
-          Array.isArray(course?.sessions)
-            ? course.sessions.map((session) => ({
-                title: session?.title || "",
-                startDate: session?.startDate || "",
-                endDate: session?.endDate || "",
-                startTime: session?.startTime || "",
-                endTime: session?.endTime || "",
-                location: session?.location || "",
-                meetingLink: session?.meetingLink || session?.onlineLink || "",
-                capacity: session?.capacity ?? "",
-                instructorId:
-                  session?.instructorId || session?.instructor?._id || course?.instructorId || course?.instructor?._id || "",
-              }))
-            : []
-        );
         setStudents(Array.isArray(course?.students) ? course.students : []);
+
+        setSessionsLoading(true);
+        try {
+          const sessionRows = await fetchSessionsByCourseId(id);
+          setSessions(
+            Array.isArray(sessionRows)
+              ? sessionRows.map(mapSessionRow)
+              : []
+          );
+        } catch (sessionErr) {
+          console.error("fetchSessionsByCourseId error:", sessionErr);
+          setSessions([]);
+          setError((prev) => prev || "Failed to load sessions.");
+        } finally {
+          setSessionsLoading(false);
+        }
       } catch (err) {
         console.error("fetchCourseById error:", err);
         setError("Failed to load course data.");
@@ -136,13 +251,9 @@ function AdminCourseFormPage() {
 
     fetchTeachers();
     if (isEditMode) fetchCourseById();
-  }, [id, isEditMode]);
+  }, [extractList, fetchSessionsByCourseId, id, isEditMode, mapSessionRow]);
 
-  const validateForm = () => {
-    if (!form.title.trim()) return "Please enter course title.";
-    if (!form.category.trim()) return "Please select a category.";
-    if (!form.instructorId.trim()) return "Please select an instructor.";
-    if (!form.isFree && Number(form.price || 0) <= 0) return "Please enter a price greater than 0 or mark this course as free.";
+  const validateSessions = () => {
     for (const session of sessions) {
       if (!session.title.trim()) return "Please enter a session title.";
       if (!session.startDate || !session.endDate) return "Please select both start and end dates for every session.";
@@ -155,27 +266,60 @@ function AdminCourseFormPage() {
     return "";
   };
 
-  const buildPayload = () => ({
-    title: form.title, shortDescription: form.shortDescription, description: form.description, category: form.category,
-    instructorId: form.instructorId, thumbnailUrl: form.thumbnailUrl, price: Number(form.price || 0),
-    discountPrice: Number(form.discountPrice || 0), isFree: Boolean(form.isFree), status: form.status,
-    visibility: form.visibility, level: form.level, durationText: form.durationText, maxStudents: Number(form.maxStudents || 0),
-    requirements: form.requirements.split("\n").map((item) => item.trim()).filter(Boolean),
-    objectives: form.objectives.split("\n").map((item) => item.trim()).filter(Boolean),
-    allowEnrollment: Boolean(form.allowEnrollment), hasCertificate: Boolean(form.hasCertificate), featured: Boolean(form.featured),
-    curriculum: sections,
-    sessions: sessions.map((session) => ({
-      title: session.title,
-      startDate: session.startDate || null,
-      endDate: session.endDate || null,
-      startTime: session.startTime || null,
-      endTime: session.endTime || null,
-      location: session.location || null,
-      meetingLink: session.meetingLink || null,
-      capacity: Number(session.capacity || 0),
-      instructorId: session.instructorId || null,
-    })),
-  });
+  const validateForm = () => {
+    if (isEditMode && !canEditCourse) return "This course cannot be edited in the current status.";
+    if (!form.title.trim()) return "Please enter course title.";
+    if (!form.category.trim()) return "Please select a category.";
+    if (!form.isFree && Number(form.price || 0) <= 0) return "Please enter a price greater than 0 or mark this course as free.";
+
+    if (isEditMode) return "";
+
+    if (!form.instructorId.trim()) return "Please select an instructor.";
+    for (const session of sessions) {
+      if (!session.title.trim()) return "Please enter a session title.";
+      if (!session.startDate || !session.endDate) return "Please select both start and end dates for every session.";
+      if (!session.startTime || !session.endTime) return "Please select both start and end times for every session.";
+      if (!session.instructorId) return "Please select an instructor for every session.";
+      if (!session.capacity || Number(session.capacity) <= 0) return "Please enter capacity greater than 0 for every session.";
+      if (session.startDate > session.endDate) return "A session end date must be after its start date.";
+      if (session.startDate === session.endDate && session.startTime >= session.endTime) return "A session end time must be after its start time.";
+    }
+    return "";
+  };
+
+  const buildPayload = () => {
+    if (isEditMode) {
+      return {
+        title: form.title,
+        description: form.description,
+        price: Number(form.price || 0),
+        category: form.category,
+        level: form.level,
+      };
+    }
+
+    return {
+      title: form.title, shortDescription: form.shortDescription, description: form.description, category: form.category,
+      instructorId: form.instructorId, thumbnailUrl: form.thumbnailUrl, price: Number(form.price || 0),
+      discountPrice: Number(form.discountPrice || 0), isFree: Boolean(form.isFree), status: form.status,
+      visibility: form.visibility, level: form.level, durationText: form.durationText, maxStudents: Number(form.maxStudents || 0),
+      requirements: form.requirements.split("\n").map((item) => item.trim()).filter(Boolean),
+      objectives: form.objectives.split("\n").map((item) => item.trim()).filter(Boolean),
+      allowEnrollment: Boolean(form.allowEnrollment), hasCertificate: Boolean(form.hasCertificate), featured: Boolean(form.featured),
+      curriculum: sections,
+      sessions: sessions.map((session) => ({
+        title: session.title,
+        startDate: session.startDate || null,
+        endDate: session.endDate || null,
+        startTime: session.startTime || null,
+        endTime: session.endTime || null,
+        location: session.location || null,
+        meetingLink: session.meetingLink || null,
+        capacity: Number(session.capacity || 0),
+        instructorId: extractObjectId(session.instructorId) || null,
+      })),
+    };
+  };
 
   const handleSessionChange = (index, field, value) => {
     setSessions((prev) =>
@@ -196,7 +340,96 @@ function AdminCourseFormPage() {
   };
 
   const handleRemoveSession = (index) => {
-    setSessions((prev) => prev.filter((_, sessionIndex) => sessionIndex !== index));
+    setSessions((prev) => {
+      const target = prev[index];
+      if (isEditMode && target?.id) {
+        setDeletedSessionIds((ids) => (ids.includes(target.id) ? ids : [...ids, target.id]));
+      }
+      return prev.filter((_, sessionIndex) => sessionIndex !== index);
+    });
+  };
+
+  const buildSessionPayload = (session) => ({
+    courseId: id || null,
+    title: session.title,
+    startDate: session.startDate || null,
+    endDate: session.endDate || null,
+    startTime: session.startTime || null,
+    endTime: session.endTime || null,
+    location: session.location || null,
+    meetingLink: session.meetingLink || null,
+    capacity: Number(session.capacity || 0),
+    instructorId: extractObjectId(session.instructorId) || null,
+  });
+
+  const handleSaveSessions = async () => {
+    try {
+      setSessionsSaving(true);
+      setError("");
+      setSuccess("");
+
+      const sessionError = validateSessions();
+      if (sessionError) {
+        setError(sessionError);
+        setSessionsSaving(false);
+        return;
+      }
+
+      const payloadSessions = sessions.map((session) => ({
+        id: session.id || undefined,
+        ...buildSessionPayload(session),
+      }));
+
+      const base = sessionsApiBaseRef.current || "/admin/session";
+
+      try {
+        await api.put(base, { courseId: id, sessions: payloadSessions, deletedSessionIds });
+      } catch (bulkErr) {
+        const status = bulkErr?.response?.status;
+        if (status && ![404, 405].includes(status)) throw bulkErr;
+
+        if (deletedSessionIds.length > 0) {
+          await Promise.all(
+            deletedSessionIds.map(async (sessionId) => {
+              try {
+                await api.delete(`${base}/${sessionId}`);
+              } catch (delErr) {
+                const delStatus = delErr?.response?.status;
+                if (delStatus && ![404, 405].includes(delStatus)) throw delErr;
+                await api.delete(base, { data: { id: sessionId } });
+              }
+            })
+          );
+        }
+
+        await Promise.all(
+          payloadSessions.map((session) => {
+            const sessionId = session.id;
+            const body = buildSessionPayload(session);
+            if (sessionId) {
+              return api.put(`${base}/${sessionId}`, body).catch((putErr) => {
+                const putStatus = putErr?.response?.status;
+                if (putStatus && ![404, 405].includes(putStatus)) throw putErr;
+                return api.put(base, { id: sessionId, ...body });
+              });
+            }
+            return api.post(base, body);
+          })
+        );
+      }
+
+      setDeletedSessionIds([]);
+      setSessionsLoading(true);
+      const sessionRows = await fetchSessionsByCourseId(id);
+      setSessions(Array.isArray(sessionRows) ? sessionRows.map(mapSessionRow) : []);
+      setSuccess("Sessions updated successfully.");
+    } catch (err) {
+      console.error("handleSaveSessions error:", err);
+      setError(err?.response?.data?.message || "Failed to save sessions.");
+    } finally {
+      setSessionsSaving(false);
+      setSessionsLoading(false);
+    }
   };
 
   const handleSave = async (overrideStatus = null) => {
@@ -204,6 +437,11 @@ function AdminCourseFormPage() {
       setLoading(true);
       setError("");
       setSuccess("");
+      if (isEditMode && !canEditCourse) {
+        setError("This course cannot be edited in the current status.");
+        setLoading(false);
+        return;
+      }
       const validationError = validateForm();
       if (validationError) {
         setError(validationError);
@@ -211,9 +449,9 @@ function AdminCourseFormPage() {
         return;
       }
       const payload = buildPayload();
-      if (overrideStatus) payload.status = overrideStatus;
+      if (!isEditMode && overrideStatus) payload.status = overrideStatus;
       let res;
-      if (thumbnailFile) {
+      if (!isEditMode && thumbnailFile) {
         const formData = new FormData();
         formData.append("thumbnail", thumbnailFile);
         formData.append("data", JSON.stringify(payload));
@@ -250,8 +488,8 @@ function AdminCourseFormPage() {
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
             <Button variant="outlined" startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate("/courses")} sx={buttonPillStyle}>Back</Button>
             <Button variant="outlined" startIcon={<PreviewRoundedIcon />} onClick={() => navigate(`/admin/courses/approvals/${id || ""}`)} disabled={!isEditMode} sx={buttonPillStyle}>Preview</Button>
-            <Button variant="outlined" startIcon={<SaveRoundedIcon />} onClick={() => handleSave("draft")} disabled={loading} sx={buttonPillStyle}>Save Draft</Button>
-            <Button variant="contained" onClick={() => handleSave(form.status === "published" ? "published" : "approved")} disabled={loading} sx={primaryButtonStyle}>{loading ? "Saving..." : "Save Changes"}</Button>
+            <Button variant="outlined" startIcon={<SaveRoundedIcon />} onClick={() => handleSave("draft")} disabled={loading || (isEditMode && !canEditCourse)} sx={buttonPillStyle}>Save Draft</Button>
+            <Button variant="contained" onClick={() => handleSave(form.status === "published" ? "published" : "approved")} disabled={loading || (isEditMode && !canEditCourse)} sx={primaryButtonStyle}>{loading ? "Saving..." : "Save Changes"}</Button>
           </Stack>
         </Stack>
       </Paper>
@@ -261,10 +499,10 @@ function AdminCourseFormPage() {
           <Box sx={{ px: 2.5, pt: 2.25 }}>
             <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} variant="scrollable" scrollButtons="auto" sx={{ "& .MuiTab-root": { textTransform: "none", minHeight: 44, fontWeight: 700 } }}>
               <Tab label="General Info" />
-              <Tab label="Curriculum" />
+              <Tab label="Curriculum" disabled={isEditMode} />
               <Tab label="Sessions" />
               <Tab label="Pricing" />
-              <Tab label="Settings" />
+              <Tab label="Settings" disabled={isEditMode} />
               <Tab label="Students" />
             </Tabs>
           </Box>
@@ -272,21 +510,26 @@ function AdminCourseFormPage() {
           <Box sx={{ p: 2.5 }}>
             {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
             {success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}
+            {isEditMode && !canEditCourse && (
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                This course is {normalizedStatus || "pending"} and cannot be edited.
+              </Alert>
+            )}
 
             <TabPanel value={tabValue} index={0}>
               <Grid container spacing={2.5}>
                 <Grid item xs={12} md={8}>
                   <Stack spacing={2}>
                     <SectionTitle icon={<MenuBookRoundedIcon />} text="Course Content" />
-                    <TextField label="Course Title" value={form.title} onChange={(e) => handleChange("title", e.target.value)} fullWidth />
-                    <TextField label="Short Description" value={form.shortDescription} onChange={(e) => handleChange("shortDescription", e.target.value)} fullWidth />
-                    <TextField label="Course Description" value={form.description} onChange={(e) => handleChange("description", e.target.value)} fullWidth multiline minRows={6} />
+                    <TextField label="Course Title" value={form.title} onChange={(e) => handleChange("title", e.target.value)} disabled={isEditMode && !canEditCourse} fullWidth />
+                    <TextField label="Short Description" value={form.shortDescription} onChange={(e) => handleChange("shortDescription", e.target.value)} disabled={isEditMode} fullWidth />
+                    <TextField label="Course Description" value={form.description} onChange={(e) => handleChange("description", e.target.value)} disabled={isEditMode && !canEditCourse} fullWidth multiline minRows={6} />
                     <Grid container spacing={2}>
                       <Grid item xs={12} md={6}>
-                        <TextField label="Requirements (1 line = 1 item)" value={form.requirements} onChange={(e) => handleChange("requirements", e.target.value)} fullWidth multiline minRows={5} />
+                        <TextField label="Requirements (1 line = 1 item)" value={form.requirements} onChange={(e) => handleChange("requirements", e.target.value)} disabled={isEditMode} fullWidth multiline minRows={5} />
                       </Grid>
                       <Grid item xs={12} md={6}>
-                        <TextField label="Objectives (1 line = 1 item)" value={form.objectives} onChange={(e) => handleChange("objectives", e.target.value)} fullWidth multiline minRows={5} />
+                        <TextField label="Objectives (1 line = 1 item)" value={form.objectives} onChange={(e) => handleChange("objectives", e.target.value)} disabled={isEditMode} fullWidth multiline minRows={5} />
                       </Grid>
                     </Grid>
                   </Stack>
@@ -295,13 +538,13 @@ function AdminCourseFormPage() {
                 <Grid item xs={12} md={4}>
                   <Stack spacing={2}>
                     <SectionTitle icon={<SchoolRoundedIcon />} text="Course Setup" />
-                    <TextField select label="Category" value={form.category} onChange={(e) => handleChange("category", e.target.value)} fullWidth>{categoryOptions.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</TextField>
-                    <TextField select label="Instructor" value={form.instructorId} onChange={(e) => handleChange("instructorId", e.target.value)} fullWidth>{teachers.map((teacher) => <MenuItem key={teacher._id || teacher.id} value={teacher._id || teacher.id}>{teacher.name || `${teacher.firstName || ""} ${teacher.lastName || ""}`.trim() || teacher.email}</MenuItem>)}</TextField>
-                    <TextField select label="Level" value={form.level} onChange={(e) => handleChange("level", e.target.value)} fullWidth>{levelOptions.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</TextField>
-                    <TextField label="Duration Text" placeholder="e.g. 8 weeks / 20 hours" value={form.durationText} onChange={(e) => handleChange("durationText", e.target.value)} fullWidth />
+                    <TextField select label="Category" value={form.category} onChange={(e) => handleChange("category", e.target.value)} disabled={isEditMode && !canEditCourse} fullWidth>{categoryOptions.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</TextField>
+                    <TextField select label="Instructor" value={form.instructorId} onChange={(e) => handleChange("instructorId", e.target.value)} disabled={isEditMode} fullWidth>{teachers.map((teacher) => <MenuItem key={teacher._id || teacher.id} value={teacher._id || teacher.id}>{teacher.name || `${teacher.firstName || ""} ${teacher.lastName || ""}`.trim() || teacher.email}</MenuItem>)}</TextField>
+                    <TextField select label="Level" value={form.level} onChange={(e) => handleChange("level", e.target.value)} disabled={isEditMode && !canEditCourse} fullWidth>{levelOptions.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</TextField>
+                    <TextField label="Duration Text" placeholder="e.g. 8 weeks / 20 hours" value={form.durationText} onChange={(e) => handleChange("durationText", e.target.value)} disabled={isEditMode} fullWidth />
 
-                    <TextField label="Thumbnail URL" value={form.thumbnailUrl} onChange={(e) => handleChange("thumbnailUrl", e.target.value)} fullWidth />
-                    <Button variant="outlined" component="label" sx={buttonPillStyle}>Upload Thumbnail<input hidden type="file" accept="image/*" onChange={(e) => setThumbnailFile(e.target.files?.[0] || null)} /></Button>
+                    <TextField label="Thumbnail URL" value={form.thumbnailUrl} onChange={(e) => handleChange("thumbnailUrl", e.target.value)} disabled={isEditMode} fullWidth />
+                    <Button variant="outlined" component="label" disabled={isEditMode} sx={buttonPillStyle}>Upload Thumbnail<input hidden disabled={isEditMode} type="file" accept="image/*" onChange={(e) => setThumbnailFile(e.target.files?.[0] || null)} /></Button>
                   </Stack>
                 </Grid>
               </Grid>
@@ -325,17 +568,42 @@ function AdminCourseFormPage() {
                       Set the date, time, location, capacity, and instructor for each teaching round.
                     </Typography>
                   </Box>
-                  <Button
-                    variant="outlined"
-                    startIcon={<AddRoundedIcon />}
-                    onClick={handleAddSession}
-                    sx={buttonPillStyle}
+                  <Box
+                    sx={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 1,
+                      justifyContent: { xs: "flex-start", md: "flex-end" },
+                      alignItems: "center",
+                    }}
                   >
-                    Add Session
-                  </Button>
+                    {isEditMode && (
+                      <Button
+                        variant="contained"
+                        startIcon={<SaveRoundedIcon />}
+                        onClick={handleSaveSessions}
+                        disabled={sessionsLoading || sessionsSaving}
+                        sx={primaryButtonStyle}
+                      >
+                        {sessionsSaving ? "Saving..." : "Save Sessions"}
+                      </Button>
+                    )}
+                    <Button
+                      variant="outlined"
+                      startIcon={<AddRoundedIcon />}
+                      onClick={handleAddSession}
+                      sx={buttonPillStyle}
+                    >
+                      Add Session
+                    </Button>
+                  </Box>
                 </Stack>
 
-                {sessions.length === 0 ? (
+                {sessionsLoading ? (
+                  <Box sx={{ minHeight: 220, display: "grid", placeItems: "center" }}>
+                    <CircularProgress />
+                  </Box>
+                ) : sessions.length === 0 ? (
                   <Alert severity="info">No sessions added yet.</Alert>
                 ) : (
                   <Stack spacing={2}>
@@ -403,7 +671,6 @@ function AdminCourseFormPage() {
                                 onChange={(e) => handleSessionChange(index, "startTime", e.target.value)}
                                 fullWidth
                                 InputLabelProps={{ shrink: true }}
-                                inputProps={{ step: 300 }}
                               />
                             </Grid>
                             <Grid item xs={12} md={6}>
@@ -414,22 +681,21 @@ function AdminCourseFormPage() {
                                 onChange={(e) => handleSessionChange(index, "endTime", e.target.value)}
                                 fullWidth
                                 InputLabelProps={{ shrink: true }}
-                                inputProps={{ step: 300 }}
                               />
                             </Grid>
-                            <Grid item xs={12} md={6}>
+                            <Grid item xs={12}>
                               <TextField
                                 label="Location"
-                                placeholder="Room 401 / อาคาร A"
+                                placeholder="e.g. Room 101, Online"
                                 value={session.location}
                                 onChange={(e) => handleSessionChange(index, "location", e.target.value)}
                                 fullWidth
                               />
                             </Grid>
-                            <Grid item xs={12} md={6}>
+                            <Grid item xs={12}>
                               <TextField
-                                label="Online Meeting Link"
-                                placeholder="Zoom / Google Meet URL"
+                                label="Meeting Link"
+                                placeholder="e.g. https://meet.google.com/abc-defg-hij"
                                 value={session.meetingLink}
                                 onChange={(e) => handleSessionChange(index, "meetingLink", e.target.value)}
                                 fullWidth
@@ -439,6 +705,7 @@ function AdminCourseFormPage() {
                               <TextField
                                 type="number"
                                 label="Capacity"
+                                placeholder="e.g. 30"
                                 value={session.capacity}
                                 onChange={(e) => handleSessionChange(index, "capacity", e.target.value)}
                                 fullWidth
@@ -447,16 +714,36 @@ function AdminCourseFormPage() {
                             <Grid item xs={12} md={6}>
                               <TextField
                                 select
-                                label="Session Instructor"
-                                value={session.instructorId}
+                                label="Instructor"
+                                value={extractObjectId(session.instructorId) || ""}
                                 onChange={(e) => handleSessionChange(index, "instructorId", e.target.value)}
+                                disabled={teacherLoading}
+                                helperText={!teacherLoading && teachers.length === 0 ? "No teachers found." : " "}
                                 fullWidth
                               >
-                                {teachers.map((teacher) => (
-                                  <MenuItem key={teacher._id || teacher.id} value={teacher._id || teacher.id}>
-                                    {teacher.name || `${teacher.firstName || ""} ${teacher.lastName || ""}`.trim() || teacher.email}
+                                {teacherLoading ? (
+                                  <MenuItem value="" disabled>
+                                    Loading...
                                   </MenuItem>
-                                ))}
+                                ) : teachers.length === 0 ? (
+                                  <MenuItem value="" disabled>
+                                    No teachers found
+                                  </MenuItem>
+                                ) : (
+                                  teachers.map((teacher) => {
+                                    const teacherId = extractObjectId(teacher?._id) || extractObjectId(teacher?.id);
+                                    const teacherName =
+                                      teacher?.name ||
+                                      `${teacher?.firstName || ""} ${teacher?.lastName || ""}`.trim() ||
+                                      teacher?.email ||
+                                      "-";
+                                    return (
+                                      <MenuItem key={teacherId || teacherName} value={teacherId}>
+                                        {teacherName}
+                                      </MenuItem>
+                                    );
+                                  })
+                                )}
                               </TextField>
                             </Grid>
                           </Grid>
@@ -474,9 +761,9 @@ function AdminCourseFormPage() {
                   <Paper elevation={0} sx={panelStyle}>
                     <Stack spacing={2}>
                       <SectionTitle icon={<PaidRoundedIcon />} text="Pricing" />
-                      <TextField type="number" label="Price" value={form.price} onChange={(e) => handleChange("price", e.target.value)} fullWidth />
-                      <TextField type="number" label="Discount Price" value={form.discountPrice} onChange={(e) => handleChange("discountPrice", e.target.value)} fullWidth />
-                      <TextField select label="Is Free" value={String(form.isFree)} onChange={(e) => handleChange("isFree", e.target.value === "true")} fullWidth><MenuItem value="false">No</MenuItem><MenuItem value="true">Yes</MenuItem></TextField>
+                      <TextField type="number" label="Price" value={form.price} onChange={(e) => handleChange("price", e.target.value)} disabled={isEditMode && !canEditCourse} fullWidth />
+                      <TextField type="number" label="Discount Price" value={form.discountPrice} onChange={(e) => handleChange("discountPrice", e.target.value)} disabled={isEditMode} fullWidth />
+                      <TextField select label="Is Free" value={String(form.isFree)} onChange={(e) => handleChange("isFree", e.target.value === "true")} disabled={isEditMode} fullWidth><MenuItem value="false">No</MenuItem><MenuItem value="true">Yes</MenuItem></TextField>
                     </Stack>
                   </Paper>
                 </Grid>
@@ -489,9 +776,9 @@ function AdminCourseFormPage() {
                   <Paper elevation={0} sx={panelStyle}>
                     <Stack spacing={2}>
                       <SectionTitle icon={<SettingsRoundedIcon />} text="Publishing" />
-                      <TextField select label="Status" value={form.status} onChange={(e) => handleChange("status", e.target.value)} fullWidth>{statusOptions.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</TextField>
-                      <TextField select label="Visibility" value={form.visibility} onChange={(e) => handleChange("visibility", e.target.value)} fullWidth><MenuItem value="private">private</MenuItem><MenuItem value="public">public</MenuItem></TextField>
-                      <TextField type="number" label="Max Students" value={form.maxStudents} onChange={(e) => handleChange("maxStudents", e.target.value)} fullWidth />
+                      <TextField select label="Status" value={form.status} onChange={(e) => handleChange("status", e.target.value)} disabled={isEditMode} fullWidth>{statusOptions.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</TextField>
+                      <TextField select label="Visibility" value={form.visibility} onChange={(e) => handleChange("visibility", e.target.value)} disabled={isEditMode} fullWidth><MenuItem value="private">private</MenuItem><MenuItem value="public">public</MenuItem></TextField>
+                      <TextField type="number" label="Max Students" value={form.maxStudents} onChange={(e) => handleChange("maxStudents", e.target.value)} disabled={isEditMode} fullWidth />
                     </Stack>
                   </Paper>
                 </Grid>
@@ -499,9 +786,9 @@ function AdminCourseFormPage() {
                   <Paper elevation={0} sx={panelStyle}>
                     <Stack spacing={2}>
                       <SectionTitle icon={<SettingsRoundedIcon />} text="Enrollment Settings" />
-                      <TextField select label="Allow Enrollment" value={String(form.allowEnrollment)} onChange={(e) => handleChange("allowEnrollment", e.target.value === "true")} fullWidth><MenuItem value="true">Yes</MenuItem><MenuItem value="false">No</MenuItem></TextField>
-                      <TextField select label="Has Certificate" value={String(form.hasCertificate)} onChange={(e) => handleChange("hasCertificate", e.target.value === "true")} fullWidth><MenuItem value="false">No</MenuItem><MenuItem value="true">Yes</MenuItem></TextField>
-                      <TextField select label="Featured" value={String(form.featured)} onChange={(e) => handleChange("featured", e.target.value === "true")} fullWidth><MenuItem value="false">No</MenuItem><MenuItem value="true">Yes</MenuItem></TextField>
+                      <TextField select label="Allow Enrollment" value={String(form.allowEnrollment)} onChange={(e) => handleChange("allowEnrollment", e.target.value === "true")} disabled={isEditMode} fullWidth><MenuItem value="true">Yes</MenuItem><MenuItem value="false">No</MenuItem></TextField>
+                      <TextField select label="Has Certificate" value={String(form.hasCertificate)} onChange={(e) => handleChange("hasCertificate", e.target.value === "true")} disabled={isEditMode} fullWidth><MenuItem value="false">No</MenuItem><MenuItem value="true">Yes</MenuItem></TextField>
+                      <TextField select label="Featured" value={String(form.featured)} onChange={(e) => handleChange("featured", e.target.value === "true")} disabled={isEditMode} fullWidth><MenuItem value="false">No</MenuItem><MenuItem value="true">Yes</MenuItem></TextField>
                     </Stack>
                   </Paper>
                 </Grid>

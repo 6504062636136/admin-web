@@ -16,6 +16,12 @@ export const updateCourseApprovalStatus = async (courseId, status) => {
   return mapAdminCourseFromApi(response?.data?.data || response?.data || {});
 };
 
+export const publishAdminCourse = async (courseId) => updateCourseApprovalStatus(courseId, "published");
+
+export const archiveAdminCourse = async (courseId) => updateCourseApprovalStatus(courseId, "archived");
+
+export const restoreAdminCourse = async (courseId) => updateCourseApprovalStatus(courseId, "published");
+
 export const deleteAdminCourse = async (courseId) => {
   await api.delete(`/admin/courses/${courseId}`);
 };

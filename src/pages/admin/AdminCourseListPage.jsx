@@ -24,8 +24,11 @@ import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
 import BorderColorRoundedIcon from "@mui/icons-material/BorderColorRounded";
 import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
+import UnpublishedRoundedIcon from "@mui/icons-material/UnpublishedRounded";
+import PublishRoundedIcon from "@mui/icons-material/PublishRounded";
+import RestoreRoundedIcon from "@mui/icons-material/RestoreRounded";
 import ConfirmActionDialog from "../../components/common/ConfirmActionDialog";
-import { deleteAdminCourse, fetchAdminCourses } from "../../services/adminCourseService";
+import { archiveAdminCourse, deleteAdminCourse, fetchAdminCourses, publishAdminCourse, restoreAdminCourse } from "../../services/adminCourseService";
 
 function AdminCourseListPage() {
   const navigate = useNavigate();
@@ -35,8 +38,10 @@ function AdminCourseListPage() {
   const [sortBy, setSortBy] = useState("title");
   const [loading, setLoading] = useState(true);
   const [submitLoading, setSubmitLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState("");
   const [targetCourse, setTargetCourse] = useState(null);
+  const [courseAction, setCourseAction] = useState({ open: false, action: "", course: null });
   const [snackbar, setSnackbar] = useState({
     open: false,
     message: "",
@@ -85,9 +90,7 @@ function AdminCourseListPage() {
 
   const stats = useMemo(() => {
     const total = courses.length;
-    const published = courses.filter((course) =>
-      ["published", "approved"].includes(String(course.status || "").toLowerCase())
-    ).length;
+    const published = courses.filter((course) => String(course.status || "").toLowerCase() === "published").length;
     const pending = courses.filter((course) => course.status === "pending").length;
     const totalValue = courses.reduce(
       (sum, course) => sum + Number(course.discountPrice || course.price || 0),
@@ -121,6 +124,42 @@ function AdminCourseListPage() {
       });
     } finally {
       setSubmitLoading(false);
+    }
+  };
+
+  const handleCourseAction = async () => {
+    try {
+      setActionLoading(true);
+      const courseId = courseAction.course?.id;
+      const action = courseAction.action;
+
+      let updated;
+      if (action === "publish") updated = await publishAdminCourse(courseId);
+      if (action === "archive") updated = await archiveAdminCourse(courseId);
+      if (action === "restore") updated = await restoreAdminCourse(courseId);
+
+      if (updated) {
+        setCourses((prev) => prev.map((course) => (course.id === courseId ? { ...course, ...updated } : course)));
+      }
+      setSnackbar({
+        open: true,
+        message:
+          action === "publish"
+            ? "Course published successfully."
+            : action === "restore"
+              ? "Course restored successfully."
+              : "Course archived successfully.",
+        severity: "success",
+      });
+      setCourseAction({ open: false, action: "", course: null });
+    } catch (err) {
+      setSnackbar({
+        open: true,
+        message: err?.response?.data?.message || "Course action failed.",
+        severity: "error",
+      });
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -318,6 +357,10 @@ function AdminCourseListPage() {
             const price = Number(course.discountPrice || course.price || 0);
             const shortDescription =
               course.shortDescription || course.description || course.raw?.description || "";
+            const normalizedStatus = String(course.status || "").toLowerCase();
+            const isPublished = normalizedStatus === "published";
+            const isApproved = normalizedStatus === "approved";
+            const isArchived = normalizedStatus === "archived";
 
             return (
               <Paper
@@ -409,6 +452,42 @@ function AdminCourseListPage() {
                           <VisibilityRoundedIcon sx={{ fontSize: 18 }} />
                         </IconButton>
                       </Tooltip>
+                      {isApproved && (
+                        <Tooltip title="Publish course">
+                          <IconButton
+                            size="small"
+                            onClick={() => setCourseAction({ open: true, action: "publish", course })}
+                            disabled={submitLoading || actionLoading}
+                            sx={iconButtonStyle("#0f766e", "#115e59")}
+                          >
+                            <PublishRoundedIcon sx={{ fontSize: 18 }} />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {isPublished && (
+                        <Tooltip title="Close course (Archive)">
+                          <IconButton
+                            size="small"
+                            onClick={() => setCourseAction({ open: true, action: "archive", course })}
+                            disabled={submitLoading || actionLoading}
+                            sx={iconButtonStyle("#a16207", "#854d0e")}
+                          >
+                            <UnpublishedRoundedIcon sx={{ fontSize: 18 }} />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {isArchived && (
+                        <Tooltip title="Restore / Republish course">
+                          <IconButton
+                            size="small"
+                            onClick={() => setCourseAction({ open: true, action: "restore", course })}
+                            disabled={submitLoading || actionLoading}
+                            sx={iconButtonStyle("#2563eb", "#1d4ed8")}
+                          >
+                            <RestoreRoundedIcon sx={{ fontSize: 18 }} />
+                          </IconButton>
+                        </Tooltip>
+                      )}
                       <Tooltip title="Edit course">
                         <IconButton
                           size="small"
@@ -422,7 +501,7 @@ function AdminCourseListPage() {
                         <IconButton
                           size="small"
                           onClick={() => setTargetCourse(course)}
-                          disabled={submitLoading}
+                          disabled={submitLoading || actionLoading}
                           sx={iconButtonStyle("#ef4444", "#dc2626")}
                         >
                           <DeleteRoundedIcon sx={{ fontSize: 18 }} />
@@ -436,6 +515,35 @@ function AdminCourseListPage() {
           })}
         </Box>
       )}
+
+      <ConfirmActionDialog
+        open={courseAction.open}
+        title={
+          courseAction.action === "publish"
+            ? "Publish Course"
+            : courseAction.action === "restore"
+              ? "Restore Course"
+              : "Close Course"
+        }
+        description={
+          courseAction.action === "publish"
+            ? `Please confirm publishing ${courseAction.course?.title || "this course"}.`
+            : courseAction.action === "restore"
+              ? `Please confirm restoring ${courseAction.course?.title || "this course"}.`
+              : `Please confirm closing ${courseAction.course?.title || "this course"}.`
+        }
+        confirmLabel={
+          courseAction.action === "publish"
+            ? "Publish"
+            : courseAction.action === "restore"
+              ? "Restore"
+              : "Archive"
+        }
+        confirmColor={courseAction.action === "publish" ? "success" : courseAction.action === "restore" ? "primary" : "warning"}
+        loading={actionLoading}
+        onClose={() => setCourseAction({ open: false, action: "", course: null })}
+        onConfirm={handleCourseAction}
+      />
 
       <ConfirmActionDialog
         open={Boolean(targetCourse)}
